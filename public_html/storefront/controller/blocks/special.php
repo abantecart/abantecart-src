@@ -17,6 +17,7 @@
  *    versions in the future. If you wish to customize AbanteCart for your
  *    needs, please refer to http://www.AbanteCart.com for more information.
  */
+
 /** @noinspection PhpMultipleClassDeclarationsInspection */
 /** @noinspection PhpUnused */
 
@@ -29,13 +30,12 @@ class ControllerBlocksSpecial extends AController
     public function __construct($registry, $instance_id, $controller, $parent_controller = '')
     {
         parent::__construct($registry, $instance_id, $controller, $parent_controller);
-        $this->data['empty_render_text'] =
-            'To view content of block you should be logged in and prices must be without taxes';
+        $this->data['empty_render_text'] = 'To view content of block you should be '
+            .'logged in and prices must be without taxes';
     }
 
     public function main()
     {
-
         //init controller data
         $this->extensions->hk_InitData($this, __FUNCTION__);
 
@@ -75,9 +75,9 @@ class ControllerBlocksSpecial extends AController
         foreach ($results as $result) {
             $productId = $result['product_id'];
             $thumbnail = $thumbnails[$productId];
-            $special = $specialNum = false;
-            $discount = $result['discount_price'];
-
+            $specialNum = false;
+            $special = false;
+            $discount = $promotion->getProductDiscount($productId);
             if ($discount) {
                 $priceNum = $discount;
             } else {
@@ -97,12 +97,12 @@ class ControllerBlocksSpecial extends AController
 
             $options = $pMdl->getProductOptions($productId);
             if ($options) {
-                $add = $this->html->getSEOURL('product/product', '&product_id='.$productId, '&encode');
+                $add = $this->html->getSEOURL('product/product', '&product_id=' . $productId, '&encode');
             } else {
                 if ($this->config->get('config_cart_ajax')) {
                     $add = '#';
                 } else {
-                    $add = $this->html->getSecureURL('checkout/cart', '&product_id='.$productId, '&encode');
+                    $add = $this->html->getSecureURL('checkout/cart', '&product_id=' . $productId, '&encode');
                 }
             }
 
@@ -111,7 +111,7 @@ class ControllerBlocksSpecial extends AController
             $in_stock = false;
             $no_stock_text = $this->language->get('text_out_of_stock');
             $total_quantity = 0;
-            $stock_checkout = (string)$result['stock_checkout'] === ''
+            $stock_checkout = (string) $result['stock_checkout'] === ''
                 ? $this->config->get('config_stock_checkout')
                 : $result['stock_checkout'];
             if ($stock_info[$productId]['subtract']) {
@@ -128,7 +128,7 @@ class ControllerBlocksSpecial extends AController
                     $result,
                     [
                         'rating'         => $rating,
-                        'stars'          => $this->language->getAndReplace( 'text_stars', replaces: $rating ),
+                        'stars'          => $this->language->getAndReplace('text_stars', replaces: $rating),
                         'price'          => $price,
                         'price_num'      => $priceNum,
                         'options'        => $options,
@@ -137,7 +137,7 @@ class ControllerBlocksSpecial extends AController
                         'thumb'          => $thumbnail,
                         'href'           => $this->html->getSEOURL(
                             'product/product',
-                            '&product_id='.$productId,
+                            '&product_id=' . $productId,
                             '&encode'
                         ),
                         'add'            => $add,
