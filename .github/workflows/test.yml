@@ -57,18 +57,14 @@ jobs:
         uses: shivammathur/setup-php@v2
         with:
           php-version: ${{ matrix.php }}
-          extensions: mbstring, gd, soap, zip, iconv, pdo_mysql
+          extensions: mbstring, gd, soap, zip, iconv, pdo_mysql, mysqli
           tools: phpunit:11.5.15
 
-      - name: Install mysql client
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y default-mysql-client
-
+      # no mysql client: ubuntu-latest image does not provide it from apt anymore, check db by php instead
       - name: Wait for ${{ matrix.db.ver }} to be ready
         run: |
           to=60
-          until mysqladmin ping -h 127.0.0.1 -u abantecart -pcartsarecool --silent || [ $to -eq 0 ]; do
+          until php -r 'mysqli_report(MYSQLI_REPORT_OFF); exit(@mysqli_connect("127.0.0.1", "abantecart", "cartsarecool", "abantecart_test_build", 3306) ? 0 : 1);' || [ $to -eq 0 ]; do
             sleep 1
             echo "not ready yet - remaining $to"
             to=$((to - 1))
