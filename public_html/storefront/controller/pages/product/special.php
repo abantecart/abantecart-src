@@ -21,6 +21,7 @@
 /** @noinspection PhpUnused */
 
 /** @noinspection PhpMultipleClassDeclarationsInspection */
+
 class ControllerPagesProductSpecial extends AController
 {
     public function __construct(Registry $registry, $instance_id, $controller, $parent_controller = '')
@@ -66,14 +67,11 @@ class ControllerPagesProductSpecial extends AController
         $pMdl = $this->loadModel('catalog/product');
         $promotion = new APromotion();
 
-        $results = $pMdl->getSpecialProducts(
-            [
-                'sort'       => $sort,
-                'order'      => $order,
-                'start'      => ($page - 1) * $limit,
-                'limit'      => $limit,
-                'avg_rating' => true,
-            ]
+        $results = $pMdl->getProductSpecials(
+            $sort,
+            $order,
+            ($page - 1) * $limit,
+            $limit
         );
         if ($results[0]['total_num_rows']) {
             $this->loadModel('catalog/review');
@@ -82,20 +80,20 @@ class ControllerPagesProductSpecial extends AController
 
             $this->data['button_add_to_cart'] = $this->language->get('button_add_to_cart');
 
-            $product_ids = array_column($results, 'product_id');
+            $productIds = array_column($results, 'product_id');
 
             //Format product data specific for confirmation page
             $resource = new AResource('image');
-            $thumbnails = $product_ids
+            $thumbnails = $productIds
                 ? $resource->getMainThumbList(
                     'products',
-                    $product_ids,
+                    $productIds,
                     $this->config->get('config_image_product_width'),
                     $this->config->get('config_image_product_height')
                 )
                 : [];
 
-            $stock_info = $pMdl->getProductsStockInfo($product_ids);
+            $stock_info = $pMdl->getProductsStockInfo($productIds);
             foreach ($results as $result) {
                 $productId = $result['product_id'];
                 $thumbnail = $thumbnails[$productId];
