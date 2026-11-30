@@ -583,11 +583,11 @@ class ControllerResponsesCheckoutPay extends AController
             $this->_to_log(
                 $this->language->getAndReplace(
                     'fast_checkout_error_unexpected_log',
-                    replaces: var_export($in_data, true)
+                    replaces: var_export(sanitizeForLog($in_data), true)
                     . PHP_EOL
                     . "OrderID: " . var_export($order_id, true)
                     . PHP_EOL
-                    . "OrderData: " . var_export($order->getOrderData(), true)
+                    . "OrderData: " . var_export(sanitizeForLog($order->getOrderData()), true)
                 )
             );
             $this->error['message'] = $this->language->get('fast_checkout_error_unexpected');

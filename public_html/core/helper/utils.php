@@ -1799,3 +1799,24 @@ function moveUploadedFile(string $tmpName, string $destination): bool
     //Note: file_exists call needed for warm-up of inodes on some hosts
     return file_exists($tmpName) && move_uploaded_file($tmpName, $destination);
 }
+
+/**
+ * Replaces objects (e.g. Registry references) with their class names
+ * to keep log entries limited to plain data.
+ *
+ * @param mixed $value
+ *
+ * @return mixed
+ */
+function sanitizeForLog(mixed $value): mixed
+{
+    if (is_object($value)) {
+        return '(object) ' . get_class($value);
+    }
+    if (is_array($value)) {
+        foreach ($value as $k => $v) {
+            $value[$k] = sanitizeForLog($v);
+        }
+    }
+    return $value;
+}
