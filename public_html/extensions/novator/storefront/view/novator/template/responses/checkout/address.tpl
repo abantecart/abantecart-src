@@ -7,6 +7,9 @@ $afUsed = $pairFields = $addressFormFields = [];
 //build field pairs based on html-attribute data-pair-with
 foreach($address_form['fields'] as $fieldKey => $field){
     if(in_array($fieldKey, $afUsed)){ continue; }
+    if(!$field->icon){
+        $field->icon = html2view($field->display_name);
+    }
     if (preg_match('/data-pair-with="([^"]+)"/', $field->attr, $matches)) {
         $pairFields[$fieldKey.'~'.$matches[1]] = [
                 $fieldKey,

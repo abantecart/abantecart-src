@@ -5,17 +5,17 @@
  *   AbanteCart, Ideal OpenSource Ecommerce Solution
  *   http://www.AbanteCart.com
  *
- *   Copyright © 2011-2024 Belavier Commerce LLC
+ *   Copyright © 2011-2026 Belavier Commerce LLC
  *
  *   This source file is subject to Open Software License (OSL 3.0)
- *   License details is bundled with this package in the file LICENSE.txt.
+ *   License details are bundled with this package in the file LICENSE.txt.
  *   It is also available at this URL:
  *   <http://www.opensource.org/licenses/OSL-3.0>
  *
  *  UPGRADE NOTE:
  *    Do not edit or add to this file if you wish to upgrade AbanteCart to newer
  *    versions in the future. If you wish to customize AbanteCart for your
- *    needs please refer to http://www.AbanteCart.com for more information.
+ *    needs, please refer to http://www.AbanteCart.com for more information.
  */
 if (!defined('DIR_CORE') || !IS_ADMIN) {
     header('Location: static_pages/');
@@ -32,30 +32,34 @@ class ControllerPagesExtensionTotal extends AController
 
         $this->document->setTitle($this->language->get('heading_title'));
 
-        $this->document->initBreadcrumb(array(
-            'href'      => $this->html->getSecureURL('index/home'),
-            'text'      => $this->language->get('text_home'),
-            'separator' => false,
-        ));
-        $this->document->addBreadcrumb(array(
-            'href'      => $this->html->getSecureURL('extension/total'),
-            'text'      => $this->language->get('heading_title'),
-            'separator' => ' :: ',
-            'current'   => true,
-        ));
+        $this->document->initBreadcrumb(
+            [
+                'href'      => $this->html->getSecureURL('index/home'),
+                'text'      => $this->language->get('text_home'),
+                'separator' => false,
+            ]
+        );
+        $this->document->addBreadcrumb(
+            [
+                'href'      => $this->html->getSecureURL('extension/total'),
+                'text'      => $this->language->get('heading_title'),
+                'separator' => ' :: ',
+                'current'   => true,
+            ]
+        );
 
-        $template_data['success'] = '';
+        $this->data['success'] = '';
         if (isset($this->session->data['success'])) {
-            $template_data['success'] = $this->session->data['success'];
+            $this->data['success'] = $this->session->data['success'];
             unset($this->session->data['success']);
         }
-        $template_data['error'] = '';
+        $this->data['error_warning'] = '';
         if (isset($this->session->data['error'])) {
-            $template_data['error'] = $this->session->data['error'];
-            unset($this->session->data['success']);
+            $this->data['error_warning'] = $this->session->data['error'];
+            unset($this->session->data['error']);
         }
 
-        $grid_settings = array(
+        $grid_settings = [
             'table_id'       => 'total_grid',
             'url'            => $this->html->getSecureURL('listing_grid/total'),
             'update_field'   => $this->html->getSecureURL('listing_grid/total/update_field'),
@@ -63,31 +67,55 @@ class ControllerPagesExtensionTotal extends AController
             'sortorder'      => 'asc',
             'multiselect'    => 'false',
             'columns_search' => false,
-            'actions'        => array(
-                'edit' => array(
+            'actions'        => [
+                'edit' => [
                     'text' => $this->language->get('text_edit'),
                     'href' => $this->html->getSecureURL(''),
-                ),
-            ),
-            'grid_ready'     => 'grid_ready(data);' // run custom js-trigger with userdata from json-response as parameter
-        );
+                ],
+            ],
+            // run custom js-trigger with userdata from json-response as parameter
+            'grid_ready'     => 'grid_ready(data);'
+        ];
 
-        $grid_settings['colNames'] = array(
+        $grid_settings['colNames'] = [
             $this->language->get('column_name'),
             $this->language->get('column_status'),
             $this->language->get('column_sort_order'),
             $this->language->get('column_calculation_order'),
-        );
-        $grid_settings['colModel'] = array(
-            array('name' => 'name', 'index' => 'name', 'width' => 320, 'align' => 'left', 'search' => false),
-            array('name' => 'status', 'index' => 'status', 'align' => 'center', 'search' => false),
-            array('name' => 'sort_order', 'index' => 'sort_order', 'align' => 'center', 'search' => false),
-            array('name' => 'calculation_order', 'index' => 'calculation_order', 'align' => 'center', 'search' => false),
-        );
+        ];
+        $grid_settings['colModel'] = [
+            [
+                'name'   => 'name',
+                'index'  => 'name',
+                'width'  => 320,
+                'align'  => 'left',
+                'search' => false,
+            ],
+            [
+                'name'   => 'status',
+                'index'  => 'status',
+                'align'  => 'center',
+                'search' => false,
+            ],
+            [
+                'name'   => 'sort_order',
+                'index'  => 'sort_order',
+                'align'  => 'center',
+                'search' => false,
+            ],
+            [
+                'name'   => 'calculation_order',
+                'index'  => 'calculation_order',
+                'align'  => 'center',
+                'search' => false,
+            ],
+        ];
 
-        $grid = $this->dispatch('common/listing_grid', array($grid_settings));
+        $grid = $this->dispatch('common/listing_grid', [$grid_settings]);
         $this->view->assign('listing_grid', $grid->dispatchGetOutput());
         $this->view->assign('help_url', $this->gen_help_url('total'));
+        $this->view->assign('form_store_switch', $this->html->getStoreSwitcher());
+        $this->view->batchAssign($this->data);
 
         $this->processTemplate('pages/extension/total.tpl');
 
@@ -103,19 +131,19 @@ class ControllerPagesExtensionTotal extends AController
 
         if (!$this->user->canModify('extension/total')) {
             $this->session->data['error'] = $this->language->get('error_permission');
-            redirect($this->html->getSecureURL('extension/total'));
         } else {
-            $this->loadModel('setting/extension');
+            $extensionTextId = preformatTextID((string)$this->request->get['extension']);
+            /** @var ModelSettingExtension $eMdl */
+            $eMdl = $this->loadModel('setting/extension');
+            $eMdl->install('total', $extensionTextId);
 
-            $this->model_setting_extension->install('total', $this->request->get['extension']);
+            /** @var ModelUserUserGroup $uMdl */
+            $uMdl = $this->loadModel('user/user_group');
 
-            $this->loadModel('user/user_group');
-
-            $this->model_user_user_group->addPermission($this->user->getId(), 'access', 'total/'.$this->request->get['extension']);
-            $this->model_user_user_group->addPermission($this->user->getId(), 'modify', 'total/'.$this->request->get['extension']);
-
-            redirect($this->html->getSecureURL('extension/total'));
+            $uMdl->addPermission($this->user->getId(), 'access', 'total/'.$extensionTextId);
+            $uMdl->addPermission($this->user->getId(), 'modify', 'total/'.$extensionTextId);
         }
+        redirect($this->html->getSecureURL('extension/total'));
 
         //update controller data
         $this->extensions->hk_UpdateData($this, __FUNCTION__);

@@ -1813,7 +1813,11 @@ class ModelCatalogProduct extends Model
     {
         $language_id = ( int ) $data['content_language_id'] ? : (int) $this->config->get('storefront_language_id');
         $storeId = (int) $this->config->get('config_store_id');
-        $cacheKey = 'product.get.list.' . md5(var_export($data, true)) . $language_id . $storeId;
+        $cacheKey = 'product.get.list.'
+            . $this->customer_group_id
+            . md5(var_export($data, true))
+            . 'l' . $language_id
+            . 's' . $storeId;
         $output = $this->cache->pull($cacheKey);
         if ($output !== false) {
             return $output;
@@ -1828,25 +1832,36 @@ class ModelCatalogProduct extends Model
                         LEFT JOIN " . $this->db->table("product_descriptions") . " pd
                             ON (p.product_id = pd.product_id)";
             } else {
-                $sql = "SELECT *,
+                $sql = "SELECT " . $this->db->getSqlCalcTotalRows() . " *,
                         p.product_id,
                         " . $this->_sql_final_price_string() . ",
+                        p.price,
+                        p.sort_order,
                         pd.name AS name,
                         m.name AS manufacturer,
                         ss.name AS stock,
-                        " . $this->_sql_avg_rating_string() . ",
-                        " . $this->_sql_review_count_string() . "
-                        " . $this->_sql_join_string();
+                        " . $this->_sql_avg_rating_string() . "," . PHP_EOL
+                    . $this->_sql_review_count_string() . "
+                        " . $this->_sql_join_string() . PHP_EOL;
             }
 
             if (isset($filter['category_id'])) {
                 $sql .= " LEFT JOIN " . $this->db->table("products_to_categories") . " p2c 
-                            ON (p.product_id = p2c.product_id)";
+                            ON (p.product_id = p2c.product_id)" . PHP_EOL;
             }
+
             $sql .= PHP_EOL . " WHERE p2s.store_id = '" . $storeId . "' 
                         AND pd.language_id = '" . $language_id . "' 
                         AND p.date_available <= NOW() 
                         AND p.status = '1' ";
+
+            if (!empty($filter['only_specials'])) {
+                $sql .= "AND EXISTS (SELECT 1 FROM " . $this->db->table("product_specials") . " ps
+                            WHERE ps.product_id = p.product_id
+                              AND ps.customer_group_id = " . $this->customer_group_id . "
+                              AND COALESCE(ps.date_start,'1970-01-01') < NOW()
+                              AND COALESCE(ps.date_end,'2200-01-01') > NOW())";
+            }
 
             if (!empty($data['subsql_filter'])) {
                 $sql .= " AND " . $data['subsql_filter'];
@@ -1916,11 +1931,14 @@ class ModelCatalogProduct extends Model
 
             $sort_data = [
                 'name'          => 'pd.name',
+                'pd.name'       => 'pd.name',
                 'model'         => 'p.model',
                 'quantity'      => 'p.quantity',
                 'price'         => 'final_price',
+                'p.price'       => 'final_price',
                 'status'        => 'p.status',
                 'sort_order'    => 'p.sort_order',
+                'p.sort_order'  => 'p.sort_order',
                 'date_modified' => 'p.date_modified',
                 'review'        => 'review',
                 'rating'        => 'rating',
@@ -1949,7 +1967,7 @@ class ModelCatalogProduct extends Model
             $query = $this->db->query($sql);
         } else {
             $query = $this->db->query(
-                "SELECT *
+                "SELECT " . $this->db->getSqlCalcTotalRows() . " *
                 FROM " . $this->db->table("products") . " p
                 LEFT JOIN " . $this->db->table("product_descriptions") . " pd 
                     ON (p.product_id = pd.product_id)
@@ -1960,6 +1978,9 @@ class ModelCatalogProduct extends Model
             );
         }
         $output = $query->rows;
+        if ($output) {
+            $output[0]['total_num_rows'] = $this->db->getTotalNumRows();
+        }
         $this->cache->push($cacheKey, $output);
         return $output;
     }
@@ -1985,16 +2006,19 @@ class ModelCatalogProduct extends Model
      * @throws AException
      * @deprecated since 1.4.4
      */
-    public function getProductSpecials($sort = 'p.sort_order', $order = 'ASC', $start = 0, $limit = 0)
+    public function getProductSpecials($sort = 'sort_order', $order = 'ASC', $start = 0, $limit = 20)
     {
         $start = abs((int) $start);
-        $limit = abs((int) $limit);
-        return $this->getSpecialProducts(
+        $limit = abs((int) $limit) ?: 20;
+        return $this->getProducts(
             [
-                'sort'  => $sort,
-                'order' => $order,
-                'start' => $start,
-                'limit' => $limit,
+                'sort'   => $sort,
+                'order'  => $order,
+                'start'  => $start,
+                'limit'  => $limit,
+                'filter' => [
+                    'only_specials' => 1,
+                ],
             ]
         );
     }
@@ -2026,103 +2050,14 @@ class ModelCatalogProduct extends Model
      */
     public function getSpecialProducts($data = [])
     {
-        $data['sort'] = $data['sort'] ?? 'p.sort_order';
+        $data['sort'] = $data['sort'] ?? 'sort_order';
         $data['order'] = $data['order'] ?? 'ASC';
-        $data['start'] = $data['start'] ?? 0;
-        $data['limit'] = $data['limit'] ?? 20;
-
-        $languageId = (int) $this->config->get('storefront_language_id');
-        $storeId = (int) $this->config->get('config_store_id');
-        $customerGroupId = (int) $data['customer_group_id'] ? : $this->customer_group_id;
-
-        $cache_key = 'product.specials.' . $customerGroupId;
-        $cache_key .= $this->cache->paramsToString($data);
-        $cache_key .= '.store_' . $storeId . '.lang_' . $languageId;
-
-        $cache = $this->cache->pull($cache_key);
-        if ($cache !== false) {
-            return $cache;
-        }
-
-        $sql = "SELECT " . $this->db->getSqlCalcTotalRows()
-            . " DISTINCT ps.product_id, p.*, pd.name, pd.description, pd.blurb, ss.name AS stock";
-        if ($data['avg_rating']) {
-            $sql .= ", (SELECT FLOOR(AVG(rating))
-                    FROM " . $this->db->table("reviews") . " r1
-                    WHERE r1.product_id = ps.product_id AND r1.status = '1'
-                    GROUP BY r1.product_id) AS rating\n";
-        }
-        $sql .= ", (SELECT CASE WHEN rd.price_prefix='%' 
-                                  THEN p.price - (rd.price * (p.price/100))
-                                WHEN rd.price_prefix='Δ' 
-                                  THEN p.price - rd.price  
-                                ELSE rd.price END AS discount_price
-                    FROM " . $this->db->table("product_discounts") . " rd
-                    WHERE rd.product_id = ps.product_id
-                        AND rd.customer_group_id = '" . $customerGroupId . "'
-                        AND rd.quantity = '1'
-                        AND COALESCE(rd.date_start, '1970-01-01') < NOW()
-                        AND COALESCE(rd.date_end, '2200-01-01') > NOW()
-                    ORDER BY rd.priority ASC, discount_price ASC
-                    LIMIT 1) as discount_price\n ";
-
-        $sql .= "FROM " . $this->db->table("product_specials") . " ps
-                LEFT JOIN " . $this->db->table("products") . " p ON (ps.product_id = p.product_id)
-                LEFT JOIN " . $this->db->table("product_descriptions") . " pd
-                    ON (p.product_id = pd.product_id AND language_id=" . $languageId . ")
-                LEFT JOIN " . $this->db->table("products_to_stores") . " p2s
-                    ON (p.product_id = p2s.product_id)
-                LEFT JOIN " . $this->db->table("stock_statuses") . " ss
-                    ON (p.stock_status_id = ss.stock_status_id AND ss.language_id = '" . $languageId . "')
-                WHERE p.status = '1'
-                    AND p.date_available <= NOW() 
-                    AND p2s.store_id = '" . $storeId . "'
-                    AND ps.customer_group_id = '" . $customerGroupId . "'
-                    AND COALESCE(ps.date_start, '1970-01-01') < NOW()
-                    AND COALESCE(ps.date_end, '2200-01-01') > NOW()
-                GROUP BY ps.product_id";
-
-        $sort_data = [
-            'pd.name',
-            'p.sort_order',
-            'ps.price',
-            'rating',
-            'date_modified',
+        $data['start'] = abs((int) $data['start'])?:0;
+        $data['limit'] = abs((int) $data['limit']) ?: 20;
+        $data['filter'] = [
+            'only_specials' => 1
         ];
-
-        if (in_array($data['sort'], $sort_data)) {
-            if ($data['sort'] == 'pd.name') {
-                $sql .= " ORDER BY LCASE(" . $data['sort'] . ")";
-            } else {
-                $sql .= " ORDER BY " . $this->db->escape($data['sort']);
-            }
-        } else {
-            $sql .= " ORDER BY p.sort_order";
-        }
-
-        if ($data['order'] == 'DESC') {
-            $sql .= " DESC";
-        } else {
-            $sql .= " ASC";
-        }
-
-        if ($data['start'] < 0) {
-            $data['start'] = 0;
-        }
-        if ((int) $data['limit']) {
-            $sql .= " LIMIT " . (int) $data['start'] . "," . (int) $data['limit'];
-        }
-
-        $query = $this->db->query($sql);
-        $total_num_rows = $this->db->getTotalNumRows();
-        $output = $query->rows;
-
-        foreach ($output as &$row) {
-            $row['total_num_rows'] = $total_num_rows;
-        }
-
-        $this->cache->push($cache_key, $output);
-        return $output;
+        return $this->getProducts( $data );
     }
 
     /**
@@ -2363,5 +2298,34 @@ class ModelCatalogProduct extends Model
              SET settings = '" . $this->db->escape(serialize($newSettings)) . "'
              WHERE product_id = " . $product_id
         );
+    }
+
+    /**
+     * @param int $product_id
+     *
+     * @return array
+     * @throws AException
+     */
+    public function getProductStoresInfo($product_id)
+    {
+        $product_id = (int) $product_id;
+        if (!$product_id) {
+            return [];
+        }
+        $query = $this->db->query(
+            "SELECT p2s.*,
+                s.name as store_name,
+                ss.`value` as store_url,
+                sss.`value` as store_ssl_url
+            FROM " . $this->db->table("products_to_stores") . " p2s
+            LEFT JOIN " . $this->db->table("stores") . " s ON s.store_id = p2s.store_id
+            LEFT JOIN " . $this->db->table("settings") . " ss
+                ON (ss.store_id = p2s.store_id AND ss.`key`='config_url')
+            LEFT JOIN " . $this->db->table("settings") . " sss
+                ON (sss.store_id = p2s.store_id AND sss.`key`='config_ssl_url')
+            WHERE p2s.product_id = " . $product_id
+        );
+
+        return $query->rows;
     }
 }

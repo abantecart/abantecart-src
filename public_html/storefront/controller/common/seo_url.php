@@ -1,4 +1,4 @@
-<?php
+<?php 
 /*
  *   $Id$
  *
@@ -17,6 +17,7 @@
  *    versions in the future. If you wish to customize AbanteCart for your
  *    needs, please refer to http://www.AbanteCart.com for more information.
  */
+/** @noinspection PhpMultipleClassDeclarationsInspection */
 if (!defined('DIR_CORE')) {
     header('Location: static_pages/');
 }
@@ -114,35 +115,35 @@ class ControllerCommonSeoUrl extends AController
 
             $this->extensions->hk_ProcessData($this, 'seo_url');
             if (isset($this->request->get['rt'])) {
-                //build canonical seo-url
-                if (sizeof($parts) > 1) {
-                    end($parts);
-                    $this->_add_canonical_url(
-                        'url',
-                        (HTTPS === true ? HTTPS_SERVER : HTTP_SERVER) . $part
-                    );
-                }
+                $this->addRouteCanonical($parts);
 
                 $rt = $this->request->get['rt'];
-                //remove pages prefix from rt for use in new generated urls
+                //remove pages prefix from rt for use in new generated URLs
                 if (str_starts_with($this->request->get['rt'],'pages/')) {
                     $this->request->get['rt'] = substr($this->request->get['rt'], 6);
                 }
                 unset($this->request->get['_route_']);
-                $this->_add_canonical_url();
                 //Update router with new RT
                 $this->router->resetController($rt);
                 return $this->dispatch($rt, $this->request->get);
             }
         } else {
-            $this->_add_canonical_url();
+            $this->addCanonicalUrl();
         }
 
         //init controller data
         $this->extensions->hk_UpdateData($this, __FUNCTION__);
+        return null;
     }
 
-    protected function _add_canonical_url(?string $mode = 'seo', ?string $url = '')
+    /**
+     * @param string|null $mode
+     * @param string|null $url
+     *
+     * @return bool
+     * @throws AException
+     */
+    protected function addCanonicalUrl(?string $mode = 'seo', ?string $url = '')
     {
         if ($this->is_set_canonical || !$this->config->get('enable_seo_url')) {
             return false;
@@ -170,6 +171,46 @@ class ControllerCommonSeoUrl extends AController
             return true;
         }
         return false;
+    }
+
+    /**
+     * Adds canonical link for the page requested by seo-keywords (_route_).
+     * Canonical url does not depend on the requested keyword chain:
+     * "/about-us/delivery" and "/delivery" both get the same canonical as built by ASeoUrl.
+     *
+     * @param array $parts lowercase keywords of the _route_
+     *
+     * @return bool
+     * @throws AException
+     */
+    protected function addRouteCanonical(array $parts): bool
+    {
+        // no canonical for the "page not found"
+        if (str_ends_with((string)$this->request->get['rt'], 'error/not_found')) {
+            return false;
+        }
+        // seo-url of the product, category, content etc.
+        if ($this->addCanonicalUrl()) {
+            return true;
+        }
+        // manually added pages (e.g. "rt=account/login") requested by the keyword chain
+        if (count($parts) > 1) {
+            return $this->addCanonicalUrl('url', $this->getCanonicalBaseUrl((string)end($parts)));
+        }
+        return false;
+    }
+
+    /**
+     * Builds absolute url of the seo-keyword for current store, including store-alias path (seo_prefix)
+     *
+     * @param string $keyword
+     *
+     * @return string
+     * @throws AException
+     */
+    protected function getCanonicalBaseUrl(string $keyword): string
+    {
+        return (HTTPS === true ? HTTPS_SERVER : HTTP_SERVER) . $this->config->get('seo_prefix') . $keyword;
     }
 
     /**
@@ -259,12 +300,18 @@ class ControllerCommonSeoUrl extends AController
         return $this->unescape($headers);
     }
 
+    /**
+     * @param int $contentId
+     *
+     * @return false|int
+     * @throws AException
+     */
     protected function getContentParentId(int $contentId)
     {
         /** @var ModelCatalogContent $mdl */
         $mdl = $this->loadModel('catalog/content');
         $cntInfo = $mdl->getContent($contentId);
-        if ($cntInfo['parent_content_id']) {
+        if (!empty($cntInfo['parent_content_id'])) {
             return (int)$cntInfo['parent_content_id'];
         }
         return false;
