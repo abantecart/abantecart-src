@@ -306,19 +306,23 @@ class ModelAccountCustomer extends Model
         }
 
         //get existing data and compare
-        $priorData = $this->getCustomer($this->customer->getId());
-        foreach ($priorData as $rec => $val) {
-            if ($rec == 'email' && $val != $inData['email']) {
-                $message_arr = [
-                    0 => [
-                        'message' => $language->getAndReplace(
-                                      'im_customer_account_update_email_to_customer',
-                            replaces: $inData['email']
-                        ),
-                    ],
-                ];
-                $inData['old_email'] = $val;
-                $this->im->send('customer_account_update', $message_arr, 'storefront_customer_account_update', $inData);
+        if($inData['email']) {
+            $priorData = $this->getCustomer($this->customer->getId());
+            foreach ($priorData as $rec => $val) {
+                if ($rec == 'email' && $val != $inData['email']) {
+                    $message_arr = [
+                        0 => [
+                            'message' => $language->getAndReplace(
+                                'im_customer_account_update_email_to_customer',
+                                replaces: $inData['email']
+                            ),
+                        ],
+                    ];
+                    $inData['old_email'] = $val;
+                    $this->im->send(
+                        'customer_account_update', $message_arr, 'storefront_customer_account_update', $inData
+                    );
+                }
             }
         }
 
