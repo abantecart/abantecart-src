@@ -935,7 +935,7 @@ class ControllerPagesCatalogProduct extends AController
                             [
                                 'type'  => 'input',
                                 'name'  => 'price',
-                                'value' => moneyDisplayFormat($this->data['price']),
+                                'value' => $this->currency->format_number(preformatFloat($this->data['price'])),
                             ]
                         ),
                         'entry_tax_rule'       => $this->html->buildElement(
