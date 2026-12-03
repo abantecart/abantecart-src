@@ -306,8 +306,8 @@ class ModelAccountCustomer extends Model
         }
 
         //get existing data and compare
+        $priorData = $this->getCustomer($this->customer->getId());
         if($inData['email']) {
-            $priorData = $this->getCustomer($this->customer->getId());
             foreach ($priorData as $rec => $val) {
                 if ($rec == 'email' && $val != $inData['email']) {
                     $message_arr = [

@@ -324,9 +324,9 @@ class ModelCheckoutOrder extends Model
             } elseif ($dataType == 'float') {
                 $value = (float) $data[$key];
             } elseif ($dataType == 'string') {
-                $value = $data[$key];
+                $value = $this->db->escape($data[$key]);
             } else {
-                $value = serialize($data[$key]);
+                $value = $this->db->escape(serialize($data[$key]));
             }
             $insertArr[$key] = $value;
         }
@@ -369,15 +369,16 @@ class ModelCheckoutOrder extends Model
         }
 
         if ($extFields) {
-            $insertArr['ext_fields'] = js_encode($extFields);
+            $insertArr['ext_fields'] = $this->db->escape(js_encode($extFields));
         }
 
         if ($this->dcrypt->active) {
             $insertArr = $this->dcrypt->encrypt_data($insertArr, 'orders');
+            $insertArr['key_id'] = (int) $data['key_id'];
         }
         $insertData = [];
         foreach ($insertArr as $k => $v) {
-            $insertData[$k] = "`" . $k . "` = '" . $this->db->escape($v) . "'";
+            $insertData[$k] = "`" . $k . "` = '" . $v . "'";
         }
 
         $this->db->query("INSERT INTO `" . $this->db->table("orders") . "` SET " . implode(', ', $insertData));
@@ -1161,19 +1162,20 @@ class ModelCheckoutOrder extends Model
             'comment'          => $comment ? : '',
         ];
 
-        $message_arr = [
-            0 => [
+        $message_arr = [];
+        if ($notify) {
+            $message_arr[0] = [
                 'message' => $language_im->getAndReplace(
                               'im_order_update_text_to_customer',
                     replaces: [$orderId, $statusName]
                 ),
-            ],
-            1 => [
-                'message' => $language_im->getAndReplace(
-                              'im_order_update_text_to_admin',
-                    replaces: [$orderId, $statusName]
-                ),
-            ],
+            ];
+        }
+        $message_arr[1] = [
+            'message' => $language_im->getAndReplace(
+                          'im_order_update_text_to_admin',
+                replaces: [$orderId, $statusName]
+            ),
         ];
         $this->im->send('order_update', $message_arr, 'admin_order_status_notify', $data);
 
