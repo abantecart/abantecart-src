@@ -304,21 +304,20 @@ class AOrder
             }
         }
 
-        if (isset($inData['shipping_method']['title'])) {
+        if (isset($inData['shipping_method']['id'])) {
             $order_info['shipping_method'] = $inData['shipping_method']['title'];
             // note - id by mask method_txt_id.method_option_id. for ex. default_weight.default_weight_1
             $order_info['shipping_method_key'] = $inData['shipping_method']['id'];
         } else {
-            $order_info['shipping_method'] = '';
-            $order_info['shipping_method_key'] = '';
+            $order_info['shipping_method'] = $order_info['shipping_method_key'] = '';
         }
 
-        if (isset($inData['payment_method']['title'])) {
+        if (isset($inData['payment_method']['id'])) {
             $order_info['payment_method'] = $inData['payment_method']['title'];
             preg_match('/^([^.]+)/', $inData['payment_method']['id'], $matches);
             $order_info['payment_method_key'] = $matches[1];
         } else {
-            $order_info['payment_method'] = '';
+            $order_info['payment_method'] = $order_info['payment_method_key'] = '';
         }
 
         $product_data = [];
