@@ -1046,7 +1046,7 @@ class ModelCheckoutOrder extends Model
      */
     protected function sendEmail(string $to, ?bool $alertEmail = false)
     {
-        try{
+        try {
             $mail = new AMail($this->config);
             $mail->setTo($to);
             $mail->setFrom($this->config->get('store_main_email'));
@@ -1065,7 +1065,7 @@ class ModelCheckoutOrder extends Model
             }
             //silent sending
             $mail->send(true);
-        }catch(\Exception $e){
+        } catch (\Exception $e) {
             $this->log->write('Order status update email for failed: ' . $e->getMessage());
         }
     }
@@ -1156,19 +1156,20 @@ class ModelCheckoutOrder extends Model
             'comment'          => $comment ? : '',
         ];
 
-        $message_arr = [
-            0 => [
+        $message_arr = [];
+        if ($notify) {
+            $message_arr[0] = [
                 'message' => $language_im->getAndReplace(
                               'im_order_update_text_to_customer',
                     replaces: [$orderId, $statusName]
                 ),
-            ],
-            1 => [
-                'message' => $language_im->getAndReplace(
-                              'im_order_update_text_to_admin',
-                    replaces: [$orderId, $statusName]
-                ),
-            ],
+            ];
+        }
+        $message_arr[1] = [
+            'message' => $language_im->getAndReplace(
+                          'im_order_update_text_to_admin',
+                replaces: [$orderId, $statusName]
+            ),
         ];
         $this->im->send('order_update', $message_arr, 'admin_order_status_notify', $data);
 
@@ -1182,7 +1183,7 @@ class ModelCheckoutOrder extends Model
                 $mail->setSender($orderData['store_name']);
                 $mail->setTemplate('admin_order_status_notify', $data);
                 $mail->send(true);
-            }catch(\Exception $e){
+            } catch (\Exception $e) {
                 $this->log->write('Order status update email for Admin failed: ' . $e->getMessage());
             }
         }
