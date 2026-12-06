@@ -58,7 +58,11 @@ class ControllerPagesAccountCreate extends AController
                     $post['csrfinstance'],
                     $post['confirm'],
                     $post['agree'],
-                    $post['captcha']
+                    $post['captcha'],
+                    $post['customer_group_id'],
+                    $post['approved'],
+                    $post['status'],
+                    $post['salt']
                 );
                 $this->data['customer_id'] = $mdl->addCustomer($post);
                 $mdl->editCustomerNotifications($post, $this->data['customer_id']);
