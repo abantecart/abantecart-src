@@ -69,7 +69,12 @@ class ControllerPagesAccountEdit extends AController
                     $post['confirm'],
                     $post['agree'],
                     $post['csrftoken'],
-                    $post['csrfinstance']
+                    $post['csrfinstance'],
+                    $post['customer_group_id'],
+                    $post['approved'],
+                    $post['status'],
+                    $post['salt'],
+                    $post['password']
                 );
                 $mdl->editCustomer($post);
                 $mdl->editCustomerNotifications($post);
