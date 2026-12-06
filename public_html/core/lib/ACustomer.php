@@ -614,12 +614,13 @@ class ACustomer
     {
         $inData = (array)$inData;
         $inData = (array)$inData['ext_fields'] + (array)$inData;
-        foreach ($inData as &$value) {
-            if (!is_string($value)) {
-                unset($value);
+
+        foreach ($inData as $k => $v) {
+            if (!is_string($v)) {
+                unset($inData[$k]);
             }
         }
-
+        unset($k,$v);
         // Set default format
         if ($format == '') {
             $format = DEFAULT_ADDRESS_FORMAT;
@@ -635,6 +636,7 @@ class ACustomer
             }
             $format = trim($format);
         }
+
 
         //Set the default variable to be set for the address based on the data
         if (count($locate) <= 0) {
