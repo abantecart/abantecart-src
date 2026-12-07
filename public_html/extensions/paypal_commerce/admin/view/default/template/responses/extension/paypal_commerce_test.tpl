@@ -1,28 +1,28 @@
 <div class="col-xs-2">
     <div class="row col-xs-2 input-group afield">
-            <?php
-            echo $this->html->buildElement(
-                [
-                    'type'  => 'button',
-                    'name'  => 'test_connection',
-                    'title' => $paypal_commerce_text_test,
-                    'text'  => $paypal_commerce_text_test,
-                    'style' => 'btn btn-info',
-                ]
-            ); ?>
+        <?php
+        echo $this->html->buildElement(
+            [
+                'type'  => 'button',
+                'name'  => 'test_connection',
+                'title' => $paypal_commerce_text_test,
+                'text'  => $paypal_commerce_text_test,
+                'style' => 'btn btn-info lock-on-click',
+            ]
+        ); ?>
     </div>
 </div><div class="col-xs-2">
     <div class="row col-xs-2 input-group afield">
-            <?php
-            echo $this->html->buildElement(
-                [
-                    'type'  => 'button',
-                    'name'  => 'update_webhooks',
-                    'title' => $paypal_commerce_tooltip_update_webhooks,
-                    'text'  => $paypal_commerce_text_update_webhooks,
-                    'style' => 'btn btn-info tooltips',
-                ]
-            ); ?>
+        <?php
+        echo $this->html->buildElement(
+            [
+                'type'  => 'button',
+                'name'  => 'update_webhooks',
+                'title' => $paypal_commerce_tooltip_update_webhooks,
+                'text'  => $paypal_commerce_text_update_webhooks,
+                'style' => 'btn btn-info tooltips lock-on-click',
+            ]
+        ); ?>
     </div>
 </div>
 <script type="text/javascript">
@@ -66,5 +66,4 @@
         });
         return false;
     });
-
 </script>

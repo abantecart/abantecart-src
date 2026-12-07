@@ -1799,3 +1799,7 @@ function sanitizeForLog(mixed $value): mixed
     }
     return $value;
 }
+function isInsecureHttpUrl(string $url): bool
+{
+    return str_starts_with($url, 'http://');
+}

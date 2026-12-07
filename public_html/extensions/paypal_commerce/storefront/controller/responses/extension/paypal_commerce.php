@@ -19,7 +19,9 @@
  */
 
 /** @noinspection PhpMultipleClassDeclarationsInspection */
-/** @noinspection PhpUndefinedClassInspection */
+
+use PaypalServerSdkLib\Models\Order;
+
 if (!defined('DIR_CORE')) {
     header('Location: static_pages/');
 }
@@ -56,9 +58,9 @@ class ControllerResponsesExtensionPaypalCommerce extends AController
         $data['client_token'] = $mdl->getClientToken();
         $data['bn_code'] = ExtensionPaypalCommerce::getBnCode();
         if (!$data['client_token']) {
-            $data['error'] = 'Cannot to obtain client token from Paypal API. Incident has been reported.';
+            $data['error'] = 'Cannot to obtain client token from PayPal API. Incident has been reported.';
             $this->messages->saveError(
-                'Paypal Commerce API Error', $data['error'] . PHP_EOL . "See error log for details."
+                'PayPal Commerce API Error', $data['error'] . PHP_EOL . "See error log for details."
             );
         }
 
@@ -297,22 +299,21 @@ class ControllerResponsesExtensionPaypalCommerce extends AController
             );
         } catch (Exception|Error $e) {
             $this->log->write(
-                'PaypalCommerce order creation error: ' . $e->getMessage()
+                'PayPalCommerce order creation error: ' . $e->getMessage()
                 . PHP_EOL . "Input Data: " . var_export($ppData, true)
             );
             $output['error'] = $e->getMessage();
         }
 
         if ($output['error']) {
-            $error = new AError('PaypalCommerce order creation error.');
+            $error = new AError('PayPalCommerce order creation error.');
             $error->toJSONResponse(
                 406,
                 [
                     'error'   => true,
-                    'message' => 'PaypalCommerce order creation error.',
+                    'message' => 'PayPalCommerce order creation error.',
                 ]
             );
-            return;
         }
 
         $csrftoken = $this->registry->get('csrftoken');
@@ -603,105 +604,112 @@ class ControllerResponsesExtensionPaypalCommerce extends AController
         /** @var ModelExtensionPaypalCommerce $mdl */
         $mdl = $this->loadModel('extension/paypal_commerce');
         try {
-            if ($this->config->get('paypal_commerce_transaction_type') == 'capture') {
-                $result = $mdl->capturePPOrder($ppOrderId);
-                if ($result->purchase_units[0]->payments->captures[0]->status == 'DECLINED') {
-                    throw new Exception(
-                        $this->language->get('paypal_commerce_error_declined') . '. '
-                        . $result->purchase_units[0]->payments->captures[0]->seller_protection->status
-                    );
-                }
-            } else {
-                $result = $mdl->authorizePPOrder($ppOrderId);
-                if ($result->purchase_units[0]->payments->authorizations[0]->status == 'DENIED') {
-                    throw new Exception(
-                        $this->language->get('paypal_commerce_error_denied') . '. '
-                        . $result->purchase_units[0]->payments->authorizations[0]->seller_protection->status
-                    );
-                }
+            $result = $this->config->get('paypal_commerce_transaction_type') == 'capture'
+                ? $mdl->capturePPOrder((string) $ppOrderId)
+                : $mdl->authorizePPOrder((string) $ppOrderId);
+            if (!$result instanceof Order) {
+                throw new Exception($this->language->get('paypal_commerce_error_transaction'));
+            }
+            $paymentFailure = $this->getPaymentFailure($result);
+            if ($paymentFailure) {
+                throw new Exception($paymentFailure);
             }
 
             $output = ['id' => $result->getId()];
-            $order = new AOrder($this->registry, $orderId);
-            $orderInfo = $order->loadOrderData(
-                $orderId,
-                'any',
-                ($this->customer->getId() ? : 'guest')
-            );
-            if ($orderInfo) {
-                $this->session->data['fc'] = array_merge($order->data, $this->session->data['fc']);
-
-                /** @see ControllerResponsesCheckoutPay::select_shipping() */
-                $dd = new ADispatcher(
-                    'responses/checkout/pay/select_shipping',
-                    [
-                        'selected' => $this->session->data['fc']['shipping_method']['id'],
-                    ]
-                );
-                $dd->dispatch();
-                //resave an order into a database
-                $companyName = $result->getPaymentSource()?->getPaypal()?->getBusinessName()
-                    ? : $this->session->data['fc']['guest']['company'];
-                $ppPayer = $result->getPayer();
-                $this->session->data['fc']['email'] =
-                    $ppPayer?->getEmailAddress() ? : $this->session->data['fc']['email'];
-                $this->session->data['fc']['guest']['email'] = $ppPayer?->getEmailAddress()
-                    ? : $this->session->data['fc']['guest']['email'];
-                $this->session->data['fc']['guest']['firstname'] = $ppPayer?->getName()?->getGivenName()
-                    ? : $this->session->data['fc']['guest']['firstname'];
-                $this->session->data['fc']['guest']['lastname'] = $ppPayer?->getName()?->getSurname()
-                    ? : $this->session->data['fc']['guest']['lastname'];
-                $this->session->data['fc']['guest']['company'] = $companyName;
-                //take the correct shipping address from order
-                $ppO = $mdl->getOrder($ppOrderId);
-                $ppShipping = $ppO->getPurchaseUnits()[0]?->getShipping();
-                list($fName, $lName) = $this->splitFullName((string) $ppShipping?->getName()?->getFullName());
-
-                $ppAddress = $ppShipping?->getAddress();
-                $this->session->data['fc']['guest']['shipping']['firstname'] = $fName
-                    ? : $this->session->data['fc']['guest']['firstname'];
-                $this->session->data['fc']['guest']['shipping']['lastname'] = $lName
-                    ? : $this->session->data['fc']['guest']['lastname'];
-                $this->session->data['fc']['guest']['shipping']['company'] = $companyName
-                    ? : $this->session->data['fc']['guest']['shipping']['company'];
-                $this->session->data['fc']['guest']['shipping']['address_1'] = $ppAddress?->getAddressLine1()
-                    ? : $this->session->data['fc']['guest']['shipping']['address_1'];
-                $this->session->data['fc']['guest']['shipping']['address_2'] = $ppAddress?->getAddressLine2()
-                    ? : $this->session->data['fc']['guest']['shipping']['address_2'];
-                $this->session->data['fc']['guest']['shipping']['city'] = $ppAddress?->getAdminArea2()
-                    ? : $this->session->data['fc']['guest']['shipping']['city'];
-                $this->session->data['fc']['guest']['shipping']['postcode'] = $ppAddress?->getPostalCode()
-                    ? : $this->session->data['fc']['guest']['shipping']['postcode'];
-                $this->syncFcGuestPaymentFromShipping($this->session->data['fc']);
-                $this->ensureFcAddressIdsForLoggedIn($this->session->data['fc']);
-                $this->session->data['fc']['payment_method'] = [
-                    'id'    => 'paypal_commerce',
-                    'title' => 'PayPal',
-                ];
-                $ppData = $this->shopping_data->get('paypal_data', $cartKey);
-                if ($ppData['data']['shipping_method']) {
-                    $this->session->data['fc']['shipping_method'] = $ppData['data']['shipping_method'];
-                }
-
-                $order->buildOrderData($this->session->data['fc']);
-                $order->saveOrder();
-            }
         } catch (Exception|Error $e) {
             $output['error'] = $e->getMessage();
             $this->log->write($output['error'] . PHP_EOL . $e->getTraceAsString());
         }
 
+        // Payment is already captured/authorized at this point.
+        // Any failure during the order data refresh must not break the checkout flow,
+        // otherwise the browser will not call send() and the paid order stays incomplete.
+        if (!isset($output['error'])) {
+            try {
+                $order = new AOrder($this->registry, $orderId);
+                $orderInfo = $order->loadOrderData(
+                    $orderId,
+                    'any',
+                    ($this->customer->getId() ? : 'guest')
+                );
+                if ($orderInfo) {
+                    $this->session->data['fc'] = array_merge((array) $order->data, (array) $this->session->data['fc']);
+
+                    /** @see ControllerResponsesCheckoutPay::select_shipping() */
+                    $dd = new ADispatcher(
+                        'responses/checkout/pay/select_shipping',
+                        [
+                            'selected' => $this->session->data['fc']['shipping_method']['id'],
+                        ]
+                    );
+                    $dd->dispatch();
+                    //resave an order into a database
+                    $companyName = $result->getPaymentSource()?->getPaypal()?->getBusinessName()
+                        ? : $this->session->data['fc']['guest']['company'];
+                    $ppPayer = $result->getPayer();
+                    $this->session->data['fc']['email'] =
+                        $ppPayer?->getEmailAddress() ? : $this->session->data['fc']['email'];
+                    $this->session->data['fc']['guest']['email'] = $ppPayer?->getEmailAddress()
+                        ? : $this->session->data['fc']['guest']['email'];
+                    $this->session->data['fc']['guest']['firstname'] = $ppPayer?->getName()?->getGivenName()
+                        ? : $this->session->data['fc']['guest']['firstname'];
+                    $this->session->data['fc']['guest']['lastname'] = $ppPayer?->getName()?->getSurname()
+                        ? : $this->session->data['fc']['guest']['lastname'];
+                    $this->session->data['fc']['guest']['company'] = $companyName;
+                    //take the correct shipping address from order
+                    $ppO = $mdl->getOrder($ppOrderId);
+                    $ppShipping = $ppO->getPurchaseUnits()[0]?->getShipping();
+                    list($fName, $lName) = $this->splitFullName((string) $ppShipping?->getName()?->getFullName());
+
+                    $ppAddress = $ppShipping?->getAddress();
+                    $this->session->data['fc']['guest']['shipping']['firstname'] = $fName
+                        ? : $this->session->data['fc']['guest']['firstname'];
+                    $this->session->data['fc']['guest']['shipping']['lastname'] = $lName
+                        ? : $this->session->data['fc']['guest']['lastname'];
+                    $this->session->data['fc']['guest']['shipping']['company'] = $companyName
+                        ? : $this->session->data['fc']['guest']['shipping']['company'];
+                    $this->session->data['fc']['guest']['shipping']['address_1'] = $ppAddress?->getAddressLine1()
+                        ? : $this->session->data['fc']['guest']['shipping']['address_1'];
+                    $this->session->data['fc']['guest']['shipping']['address_2'] = $ppAddress?->getAddressLine2()
+                        ? : $this->session->data['fc']['guest']['shipping']['address_2'];
+                    $this->session->data['fc']['guest']['shipping']['city'] = $ppAddress?->getAdminArea2()
+                        ? : $this->session->data['fc']['guest']['shipping']['city'];
+                    $this->session->data['fc']['guest']['shipping']['postcode'] = $ppAddress?->getPostalCode()
+                        ? : $this->session->data['fc']['guest']['shipping']['postcode'];
+                    $this->syncFcGuestPaymentFromShipping($this->session->data['fc']);
+                    $this->ensureFcAddressIdsForLoggedIn($this->session->data['fc']);
+                    $this->session->data['fc']['payment_method'] = [
+                        'id'    => 'paypal_commerce',
+                        'title' => 'PayPal',
+                    ];
+                    $ppData = $this->shopping_data->get('paypal_data', $cartKey);
+                    if ($ppData['data']['shipping_method']) {
+                        $this->session->data['fc']['shipping_method'] = $ppData['data']['shipping_method'];
+                    }
+
+                    $order->buildOrderData($this->session->data['fc']);
+                    $order->saveOrder();
+                }
+            } catch (Exception|Error $e) {
+                $err = new AError(
+                    'PayPal Commerce: order #' . $orderId . ' data refresh failed after successful payment'
+                    . ' (PayPal OrderId: ' . $ppOrderId . '): ' . $e->getMessage()
+                    . PHP_EOL . $e->getTraceAsString()
+                );
+                $err->toLog()->toDebug();
+            }
+        }
+
         if (isset($output['error'])) {
             if ($output['error']) {
-                $error = new AError('Paypal Capture order error');
+                $error = new AError('PayPal Capture order error');
                 $error->toJSONResponse(
                     406,
                     [
                         'error'   => $output['error'],
-                        'message' => 'Paypal Capture order error',
+                        'message' => 'PayPal Capture order error',
                     ]
                 );
-                return;
             }
         }
 
@@ -763,7 +771,7 @@ class ControllerResponsesExtensionPaypalCommerce extends AController
         if (!$order_info) {
             $output['error'] = $this->language->get('error_unknown');
             $err = new AError(
-                "Paypal Commerce: " . __CLASS__ . "::" . __METHOD__ . ": Order #" . $orderId . " not found"
+                "PayPal Commerce: " . __CLASS__ . "::" . __METHOD__ . ": Order #" . $orderId . " not found"
             );
             $err->toLog()->toDebug();
             return $output;
@@ -774,8 +782,8 @@ class ControllerResponsesExtensionPaypalCommerce extends AController
         if (!$response) {
             $output['error'] = 'Cannot establish a connection to the server OR transaction Id is unknown';
             $err = new AError(
-                'Paypal Commerce: Cannot Get Order Information from Paypal. '
-                . 'Paypal Transaction Id: ' . $transactionDetails['id']
+                'PayPal Commerce: Cannot Get Order Information from PayPal. '
+                . 'PayPal Transaction Id: ' . $transactionDetails['id']
             );
             $err->toLog()->toDebug();
         } //validate order info before confirmation
@@ -786,9 +794,16 @@ class ControllerResponsesExtensionPaypalCommerce extends AController
         ) {
             $output['error'] = $this->language->get('error_unknown');
             $err = new AError(
-                "Paypal Commerce: Suspect Order Confirmation Request: "
+                "PayPal Commerce: Suspect Order Confirmation Request: "
                 . PHP_EOL . " Order Transaction Details:" . var_export($response, true) . PHP_EOL
                 . "Requested Order Info:" . PHP_EOL . var_export($order_info, true)
+            );
+            $err->toLog()->toDebug();
+        } elseif ($paymentFailure = $this->getPaymentFailure($response)) {
+            $output['error'] = $paymentFailure;
+            $err = new AError(
+                "PayPal Commerce: order #" . $orderId . " was not confirmed. " . $paymentFailure
+                . PHP_EOL . "PayPal OrderId: " . $transactionDetails['id']
             );
             $err->toLog()->toDebug();
         } elseif ($response->getStatus() == 'COMPLETED') {
@@ -806,13 +821,16 @@ class ControllerResponsesExtensionPaypalCommerce extends AController
             );
 
             $mdl->savePaypalCustomer($this->customer->getId(), $transactionDetails['payer']['payer_id']);
-            $mdl->savePaypalOrder(
-                $orderId,
-                [
-                    'id'             => $transactionDetails['id'],
-                    'transaction_id' => $transactionDetails['id'],
-                ]
-            );
+            //paypal order record can be already saved by webhook or by repeated send() request
+            if (!$mdl->getPaypalOrder($orderId)) {
+                $mdl->savePaypalOrder(
+                    $orderId,
+                    [
+                        'id'             => $transactionDetails['id'],
+                        'transaction_id' => $transactionDetails['id'],
+                    ]
+                );
+            }
             try {
                 $output['success'] = $this->html->getSecureURL('checkout/finalize');
             } catch (Exception $e) {
@@ -827,6 +845,33 @@ class ControllerResponsesExtensionPaypalCommerce extends AController
         }
 
         return $output;
+    }
+
+    /**
+     * Checks status of the first capture/authorization of PayPal order.
+     * NOTE: PayPal order can have status COMPLETED while its capture is DECLINED.
+     *
+     * @param Order|null $ppOrder
+     *
+     * @return string|null error message or null if payment is not declined/denied
+     * @throws AException
+     */
+    protected function getPaymentFailure(?Order $ppOrder): ?string
+    {
+        $payments = ($ppOrder?->getPurchaseUnits()[0] ?? null)?->getPayments();
+        $capture = $payments?->getCaptures()[0] ?? null;
+        $authorization = $payments?->getAuthorizations()[0] ?? null;
+        if ($capture?->getStatus() != 'DECLINED' && $authorization?->getStatus() != 'DENIED') {
+            return null;
+        }
+
+        $this->loadLanguage('paypal_commerce/paypal_commerce');
+        if ($capture?->getStatus() == 'DECLINED') {
+            return $this->language->get('paypal_commerce_error_declined') . '. '
+                . $capture->getSellerProtection()?->getStatus();
+        }
+        return $this->language->get('paypal_commerce_error_denied') . '. '
+            . $authorization->getSellerProtection()?->getStatus();
     }
 
     protected function isTotalsMismatch($response, array $order_info): bool
@@ -982,7 +1027,7 @@ class ControllerResponsesExtensionPaypalCommerce extends AController
             );
         } catch (Exception|Error $e) {
             $this->log->write(
-                'PaypalCommerce order creation error: ' . $e->getMessage() . PHP_EOL . "Input Data: " . var_export(
+                'PayPalCommerce order creation error: ' . $e->getMessage() . PHP_EOL . "Input Data: " . var_export(
                     $ppData, true
                 )
             );
@@ -990,12 +1035,12 @@ class ControllerResponsesExtensionPaypalCommerce extends AController
         }
 
         if ($output['error']) {
-            $error = new AError('PaypalCommerce order creation error.');
+            $error = new AError('PayPalCommerce order creation error.');
             $error->toJSONResponse(
                 406,
                 [
                     'error'   => true,
-                    'message' => 'PaypalCommerce order creation error.',
+                    'message' => 'PayPalCommerce order creation error.',
                 ]
             );
         }
@@ -1112,12 +1157,12 @@ class ControllerResponsesExtensionPaypalCommerce extends AController
             $ppOrderDetails = $mdl->getOrder($ppOrderId);
         } catch (Exception|Error $e) {
             $this->log->write($e->getMessage());
-            $error = new AError('Paypal Order ' . $ppOrderId . ' not found!');
+            $error = new AError('PayPal Order ' . $ppOrderId . ' not found!');
             $error->toJSONResponse(
                 406,
                 [
                     'error'   => true,
-                    'message' => 'Paypal Order ' . $ppOrderId . ' not found!',
+                    'message' => 'PayPal Order ' . $ppOrderId . ' not found!',
                 ]
             );
         }
@@ -1125,7 +1170,7 @@ class ControllerResponsesExtensionPaypalCommerce extends AController
         $this->hydrateFcGuestFromPaypalOrder($fcSession, $ppOrderDetails, $inData);
         $this->ensureFcAddressIdsForLoggedIn($fcSession);
         $fcSession['payment_method_key'] = 'paypal_commerce';
-        $fcSession['payment_method'] = 'Paypal';
+        $fcSession['payment_method'] = 'PayPal';
 
         if ($inData['shipping_option']) {
             $shippingArgs = [
@@ -1236,19 +1281,104 @@ class ControllerResponsesExtensionPaypalCommerce extends AController
 
         /** @var ModelCheckoutOrder $oMdl */
         $oMdl = $this->loadModel('checkout/order');
-        $oMdl->update(
-            $orderId,
-            $this->data['order_status_id'],
-            'Order updated by Paypal webhook request.'
-        );
+        $orderInfo = $oMdl->getOrder($orderId);
+        if (!(int) $orderInfo['order_status_id']) {
+            //incomplete order. Can be confirmed only by successful payment events
+            if (!$this->confirmOrderByWebhook($eventName, (int) $orderId, $orderInfo, $inData)) {
+                http_response_code('406');
+                exit;
+            }
+        } else {
+            $oMdl->update(
+                $orderId,
+                $this->data['order_status_id'],
+                'Order updated by PayPal webhook request.'
+            );
+        }
         //save input data into comments but hide from customer
         $oMdl->addHistory(
             $orderId,
             $this->data['order_status_id'],
-            "Paypal webhook " . $eventName . ": " . PHP_EOL . "Parsed data:" . PHP_EOL . var_export(
+            "PayPal webhook " . $eventName . ": " . PHP_EOL . "Parsed data:" . PHP_EOL . var_export(
                 $inData['parsed'], true
             )
         );
+    }
+
+    /**
+     * Confirms an incomplete order when the payment was taken, but the checkout was not finished by the browser.
+     * Webhook data is not trusted: the order is re-checked via PayPal API, the same way as in processGenericOrder().
+     *
+     * @param string $eventName
+     * @param int $orderId
+     * @param array $orderInfo
+     * @param array $inData
+     *
+     * @return bool
+     * @throws AException
+     */
+    protected function confirmOrderByWebhook(string $eventName, int $orderId, array $orderInfo, array $inData): bool
+    {
+        if (!in_array($eventName, ['PAYMENT.CAPTURE.COMPLETED', 'PAYMENT.AUTHORIZATION.CREATED'])) {
+            $this->log->write(
+                'PayPal webhook ' . $eventName . ': order #' . $orderId . ' is incomplete. Skipped.'
+            );
+            return false;
+        }
+
+        $ppOrderId = (string) $inData['parsed']['resource']['supplementary_data']['related_ids']['order_id'];
+        /** @var ModelExtensionPaypalCommerce $mdl */
+        $mdl = $this->loadModel('extension/paypal_commerce');
+        try {
+            $response = $mdl->getOrder($ppOrderId);
+        } catch (Exception|Error $e) {
+            $this->log->write(
+                'PayPal webhook ' . $eventName . ': cannot get PayPal order ' . $ppOrderId . ': ' . $e->getMessage()
+            );
+            return false;
+        }
+        $shoppingData = $this->shopping_data->search(
+                     ['order_id' => $ppOrderId],
+                     'paypal_data',
+            options: ['sort' => 'order_id', 'order' => 'desc']
+        );
+        $referenceId = (string) $shoppingData[0]['data']['reference_id'];
+
+        if (!$response
+            || $response->getStatus() != 'COMPLETED'
+            || $this->getPaymentFailure($response)
+            || !$referenceId
+            || $response->getPurchaseUnits()[0]->getReferenceId() != $referenceId
+            || $response->getPurchaseUnits()[0]->getAmount()->getCurrencyCode() != $orderInfo['currency']
+            || $this->isTotalsMismatch($response, $orderInfo)
+        ) {
+            $err = new AError(
+                'PayPal webhook ' . $eventName . ': cannot confirm incomplete order #' . $orderId
+                . '. PayPal order ' . $ppOrderId . ' validation failed.' . PHP_EOL
+                . 'Order Transaction Details:' . var_export($response, true)
+            );
+            $err->toLog()->toDebug();
+            return false;
+        }
+
+        /** @var ModelCheckoutOrder $oMdl */
+        $oMdl = $this->loadModel('checkout/order');
+        $oMdl->confirm(
+            $orderId,
+            $this->data['order_status_id'] ? : $this->order_status->getStatusByTextId('pending'),
+            'Order confirmed by PayPal webhook request.'
+        );
+        $oMdl->updatePaymentMethodData($orderId, serialize($response->jsonSerialize()));
+        if (!$mdl->getPaypalOrder($orderId)) {
+            $mdl->savePaypalOrder(
+                $orderId,
+                [
+                    'id'             => $ppOrderId,
+                    'transaction_id' => $ppOrderId,
+                ]
+            );
+        }
+        return true;
     }
 
     protected function parseWebhookData()
@@ -1264,15 +1394,38 @@ class ControllerResponsesExtensionPaypalCommerce extends AController
     {
         if (!$inData['parsed']) {
             $this->log->write(
-                "Paypal webhook " . $eventName . ": incorrect incoming data! :" . PHP_EOL
+                "PayPal webhook " . $eventName . ": incorrect incoming data! :" . PHP_EOL
                 . var_export($inData['raw'], true)
             );
             return false;
         }
         if ($inData['parsed']['event_type'] != $eventName) {
             $this->log->write(
-                "Paypal webhook processing: Wrong Event Type! Waiting for " . $eventName
+                "PayPal webhook processing: Wrong Event Type! Waiting for " . $eventName
                 . "  but " . $inData['parsed']['event_type'] . " was given"
+            );
+            return false;
+        }
+
+        //check that request was really sent by PayPal
+        $webhooks = unserialize(
+            (string) $this->config->get('paypal_commerce_webhooks'),
+            ['allowed_classes' => false]
+        );
+        $webhookId = is_array($webhooks) ? (string) ($webhooks[$eventName]['id'] ?? '') : '';
+        if (!$webhookId) {
+            $this->log->write(
+                "PayPal webhook " . $eventName . ": webhook ID not found in the settings. "
+                . "Please update webhooks on the extension settings page."
+            );
+            return false;
+        }
+        /** @var ModelExtensionPaypalCommerce $mdl */
+        $mdl = $this->loadModel('extension/paypal_commerce');
+        if (!$mdl->verifyWebhookSignature((string) $inData['raw'], $this->request->server, $webhookId)) {
+            $this->log->write(
+                "PayPal webhook " . $eventName . ": signature verification failed! Request rejected." . PHP_EOL
+                . "Remote IP: " . $this->request->getRemoteIP()
             );
             return false;
         }
@@ -1289,7 +1442,7 @@ class ControllerResponsesExtensionPaypalCommerce extends AController
             );
             if ($shoppingData && $refId != $shoppingData[0]['data']['reference_id']) {
                 $this->log->write(
-                    "Paypal webhook validation: ReferenceId mismatch."
+                    "PayPal webhook validation: ReferenceId mismatch."
                 );
                 return false;
             }
@@ -1299,7 +1452,7 @@ class ControllerResponsesExtensionPaypalCommerce extends AController
         $orderInfo = $oMdl->getOrder($orderId);
         if (!$orderInfo) {
             $this->log->write(
-                "Paypal webhook " . $eventName
+                "PayPal webhook " . $eventName
                 . ": order ID " . $orderId . " not found!" . PHP_EOL . " Raw input data:" . PHP_EOL
                 . var_export($inData['raw'], true)
                 . PHP_EOL . PHP_EOL . "Parsed data:" . PHP_EOL . var_export($inData['parsed'], true)
@@ -1309,11 +1462,17 @@ class ControllerResponsesExtensionPaypalCommerce extends AController
             /** @var ModelExtensionPaypalCommerce $mdl */
             $mdl = $this->loadModel('extension/paypal_commerce');
             $ppOrderInfo = $mdl->getPaypalOrder($orderId);
+            // Incomplete order without paypal record: the payment was taken but the browser
+            // did not finish checkout (or webhook came earlier). Such order will be verified via PayPal API
+            // and confirmed in processWebHook().
+            if (!$ppOrderInfo && !(int) $orderInfo['order_status_id']) {
+                return $orderId;
+            }
             if ($ppOrderInfo['charge_id'] != $ppOrderId) {
                 $this->log->write(
-                    "Paypal webhook " . $eventName
+                    "PayPal webhook " . $eventName
                     . ": order ID " . $orderId . PHP_EOL
-                    . "Paypal related OrderId: " . $ppOrderId . " but not found in the database." . PHP_EOL
+                    . "PayPal related OrderId: " . $ppOrderId . " but not found in the database." . PHP_EOL
                     . "Raw input data:" . PHP_EOL
                     . var_export($inData['raw'], true)
                     . PHP_EOL . PHP_EOL . "Parsed data:" . PHP_EOL . var_export($inData['parsed'], true)
@@ -1357,9 +1516,18 @@ class ControllerResponsesExtensionPaypalCommerce extends AController
         return (int) $result[0]['order_id'];
     }
 
-    protected function hydrateFcGuestFromPaypalOrder(array   &$fcSession,
-                                                     ?object $ppOrderDetails,
-                                                     array   $inData = []
+    /**
+     * @param array $fcSession
+     * @param Order|null $ppOrderDetails
+     * @param array $inData
+     *
+     * @return void
+     * @throws AException
+     */
+    protected function hydrateFcGuestFromPaypalOrder(
+        array   &$fcSession,
+        ?Order $ppOrderDetails,
+        array   $inData = []
     ): void {
         $ppPayer = $ppOrderDetails?->getPayer();
         $ppShipping = $ppOrderDetails?->getPurchaseUnits()[0]?->getShipping();

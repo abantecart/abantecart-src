@@ -17,7 +17,7 @@
  *    versions in the future. If you wish to customize AbanteCart for your
  *    needs, please refer to http://www.AbanteCart.com for more information.
  */
-
+/** @noinspection PhpMultipleClassDeclarationsInspection */
 use PaypalServerSdkLib\Models\CapturedPayment;
 use PaypalServerSdkLib\Models\CaptureRequest;
 use PaypalServerSdkLib\Models\Money;
@@ -33,12 +33,6 @@ if (!defined('DIR_CORE') || !IS_ADMIN) {
     header('Location: static_pages/');
 }
 
-/**
- * Class ModelExtensionPaypalCommerce
- *
- * @property ModelCatalogProduct $model_catalog_product
- * @property ModelSettingSetting $model_setting_setting
- */
 class ModelExtensionPaypalCommerce extends Model
 {
     /** @var PaypalServerSdkClient */
@@ -71,14 +65,14 @@ class ModelExtensionPaypalCommerce extends Model
      */
     public function getPaypalOrder($order_id)
     {
-        $qry = $this->db->query(
+        $result = $this->db->query(
             "SELECT * 
             FROM " . $this->db->table("paypal_orders") . " 
             WHERE order_id = '" . (int)$order_id . "' 
             LIMIT 1"
         );
-        if ($qry->num_rows) {
-            return $qry->row;
+        if ($result->num_rows) {
+            return $result->row;
         } else {
             return false;
         }
@@ -235,21 +229,23 @@ class ModelExtensionPaypalCommerce extends Model
     public function updateWebHooks()
     {
         $existingByEventName = $this->getExistingWebhooksByEventName();
+        $output = [];
 
-        foreach ($this->supportedEvents as $eventName => $method) {
-            $whUrl = $this->buildWebhookUrl((string)$method);
-
+        foreach ($this->supportedEvents as $eventName => $event) {
+            $whUrl = $this->buildWebhookUrl((string)$event);
             try {
                 if (isset($existingByEventName[$eventName])) {
                     $this->patchWebhookUrlIfNeeded($existingByEventName[$eventName], $eventName, $whUrl);
                 } else {
-                    $this->createWebhook($eventName, $whUrl);
+                    $existingByEventName[$eventName] = $this->createWebhook($eventName, $whUrl);
                 }
+                $output[$eventName] = (array)$existingByEventName[$eventName];
             } finally {
                 // to avoid rate limit blocking
                 sleep(1);
             }
         }
+        return $output;
     }
 
     /**
@@ -411,9 +407,10 @@ class ModelExtensionPaypalCommerce extends Model
     }
 
     /**
+     * @return stdClass created webhook data (id, url, event_types, links)
      * @throws Exception
      */
-    private function createWebhook(string $eventName, string $whUrl): void
+    private function createWebhook(string $eventName, string $whUrl): stdClass
     {
         $payload = [
             'url' => $whUrl,
@@ -469,6 +466,11 @@ class ModelExtensionPaypalCommerce extends Model
                     . '. Response: ' . (is_string($raw) ? $raw : '')
                 );
             }
+
+            $webhook = json_decode($raw);
+            if (!is_object($webhook) || empty($webhook->id)) {
+                throw new Exception('PayPal webhook create request returned unexpected response: ' . $raw);
+            }
         } catch (Exception $e) {
             $this->logAndThrowWebhookException(
                 action: 'create',
@@ -478,6 +480,7 @@ class ModelExtensionPaypalCommerce extends Model
                 payload: $payload
             );
         }
+        return $webhook;
     }
 
     /**
@@ -502,17 +505,12 @@ class ModelExtensionPaypalCommerce extends Model
         );
 
         $message = 'Cannot to ' . $action . ' webhook ' . $eventName . '.';
-        if ($this->isInsecureHttpUrl($endpointUrl)) {
+        if (isInsecureHttpUrl($endpointUrl)) {
             $message .= ' Webhook endpoint URL is not secure! Please set up SSL URL of store! ';
         }
         $message .= ' See error log for details';
 
         throw new Exception($message, (int)$exception->getCode(), $exception);
-    }
-
-    private function isInsecureHttpUrl(string $url): bool
-    {
-        return str_starts_with($url, 'http://');
     }
 
     /**
@@ -521,15 +519,12 @@ class ModelExtensionPaypalCommerce extends Model
     public function deleteWebHooks()
     {
         $existingByEventName = $this->getExistingWebhooksByEventName();
-
         foreach ($this->supportedEvents as $eventName => $method) {
             $whUrl = $this->buildWebhookUrl((string)$method);
-
             try {
                 if (!isset($existingByEventName[$eventName])) {
                     continue;
                 }
-
                 $webhook = $existingByEventName[$eventName];
                 $whId = isset($webhook->id) ? (string)$webhook->id : '';
                 if ($whId === '') {
