@@ -550,15 +550,25 @@ function getExtensionConfigXml($extension_txt_id)
         $firstNode = $fst->getElementsByTagName('item')->item(0);
     }
 
+    // exclude extension's own folder from the "*" pattern
+    $excludeSelf = fn(string $path) => !str_starts_with($path, DIR_EXT . $extension_txt_id . DS);
+    $extPattern = DIR_EXT . '*' . DS . 'core' . DS . 'extension' . DS . $ext_configs->type . DS;
+
     $xml_files = [
-        'top'    => [
-            DIR_CORE . 'extension' . DS . 'default' . DS . 'config_top.xml',
-            DIR_CORE . 'extension' . DS . $ext_configs->type . DS . 'config_top.xml',
-        ],
-        'bottom' => [
-            DIR_CORE . 'extension' . DS . 'default' . DS . 'config_bottom.xml',
-            DIR_CORE . 'extension' . DS . $ext_configs->type . DS . 'config_bottom.xml',
-        ],
+        'top'    => array_merge(
+            [
+                DIR_CORE . 'extension' . DS . 'default' . DS . 'config_top.xml',
+                DIR_CORE . 'extension' . DS . $ext_configs->type . DS . 'config_top.xml',
+            ],
+            array_filter(glob($extPattern . 'config_top.xml') ?: [], $excludeSelf)
+        ),
+        'bottom' => array_merge(
+            [
+                DIR_CORE . 'extension' . DS . 'default' . DS . 'config_bottom.xml',
+                DIR_CORE . 'extension' . DS . $ext_configs->type . DS . 'config_bottom.xml',
+            ],
+            array_filter(glob($extPattern . 'config_bottom.xml') ?: [], $excludeSelf)
+        ),
     ];
 
     // then loop for all additional xml-config-files
@@ -630,6 +640,7 @@ function getExtensionConfigXml($extension_txt_id)
  * @param array $data data for writing into new session storage
  *
  * @return bool
+ * @throws AException
  */
 function startStorefrontSession($user_id, $data = [])
 {
