@@ -592,26 +592,18 @@ class ControllerPagesExtensionExtensions extends AController
             $html = '';
             //if template processes differently
             if (has_value((string)$data['template'])) {
-                //build path to the template directory.
-                $dir_template = DIR_EXT
-                    . $extension
-                    . DIR_EXT_ADMIN
-                    . DIR_EXT_TEMPLATE
-                    . $this->config->get('admin_template')
-                    . DS . "template" . DS
-                    . $data['template'];
                 //validate template and report issue
-                if (!file_exists($dir_template)) {
+                if (!$this->view->isTemplateExists($data['template'])) {
                     $warning = new AWarning(
                         $this->language->getAndReplace(
                             'error_could_not_load_override',
-                            replaces: [$dir_template, $extension]
+                            replaces: [$data['template'], $extension]
                         )
                     );
                     $warning->toLog()->toDebug();
                 } else {
                     $this->view->batchAssign($data);
-                    $html = $this->view->fetch($dir_template);
+                    $html = $this->view->fetch($data['template']);
                 }
             } else {
                 $html = $form->getFieldHtml($data);
