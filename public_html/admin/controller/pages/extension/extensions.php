@@ -5,7 +5,7 @@
  *   AbanteCart, Ideal OpenSource Ecommerce Solution
  *   http://www.AbanteCart.com
  *
- *   Copyright © 2011-2025 Belavier Commerce LLC
+ *   Copyright © 2011-2026 Belavier Commerce LLC
  *
  *   This source file is subject to Open Software License (OSL 3.0)
  *   License details are bundled with this package in the file LICENSE.txt.
@@ -306,7 +306,7 @@ class ControllerPagesExtensionExtensions extends AController
         //init controller data
         $this->extensions->hk_InitData($this, __FUNCTION__);
 
-        $extension = $this->request->get['extension'];
+        $extension = (string)$this->request->get['extension'];
 
         if (!$extension) {
             redirect($this->html->getSecureURL('extension/extensions'));
@@ -337,7 +337,7 @@ class ControllerPagesExtensionExtensions extends AController
 
         $store_id = (int)$this->session->data['current_store_id'];
         if ($this->request->get_or_post('store_id')) {
-            $store_id = $this->request->get_or_post('store_id');
+            $store_id = (int)$this->request->get_or_post('store_id');
         }
 
         $ext = new ExtensionUtils($extension, $store_id);
