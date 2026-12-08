@@ -86,7 +86,7 @@ class ModelAccountAddress extends Model
         $colNames = array_keys($this->data['address_column_list']);
 
         foreach ($data as $key => $value) {
-            if (in_array($key, ['csrftoken', 'csrfinstance'])) {
+            if (in_array($key, ['csrftoken', 'csrfinstance', 'key_id', 'ext_fields'])) {
                 continue;
             }
             if (in_array($key, $colNames)) {
@@ -175,7 +175,7 @@ class ModelAccountAddress extends Model
             array_keys($data),
             array_merge(
                 array_keys($this->data['address_column_list']),
-                ['customer_id', 'address_id', 'csrftoken', 'csrfinstance', 'default']
+                ['customer_id', 'address_id', 'csrftoken', 'csrfinstance', 'default', 'key_id', 'ext_fields']
             )
         );
         if ($extFields) {
