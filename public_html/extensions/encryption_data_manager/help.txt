@@ -3,67 +3,192 @@
 It is important for eCommerce site to maintain up to date security for data provided by customers. This is required buy customers, industry and PCI standards.<br/>
 By enabling AbanteCart data encryption you can secure your customers data from access. Information, such as customer addresses, emails, phone numbers, credit cards, etc. will be encrypted and not readable. Encryption key can be stored securely and prevent access to this date in event of hacking or database attack.     
 <br/><br>
-<b>Requirement:</b> PHP => 5.3 and openSSL enabled
+<b>Requirement:</b> PHP => 8+ and openSSL enabled
 <br>(Contact your server admin or hosting company)<br>
 NOTE: Do not confuse SSL data encryption with signed SSL certificates (HTTPS) used for browser access to sites 
-<br><br>
-
-<b>Important! Backup your code and database before you start!<br> For security keep backup of unencrypted data out of your server!</b> 
-<br><br>
-
-<b>1. Configuration:</b> <br>
-Add key storage location path. <br>
-Add below lines to /system/config.php file. <br>
-<br>
-<b>	define('ENCRYPTION_KEYS_DIR', '/path/to/keys/');</b><br>
-<b>	define('DATA_ENCRYPTION_ENABLED', true);</b><br>
-<br>
-Change path to your specific path on your server and it has to be writable/readable only to webserver
-<br> 
-If ENCRYPTION_KEYS_DIR is not provided, default path will be used in /system/keys/ .
-Important to keep these keys secure!
-<br><br>
-
-<b>2. Generate New Key:</b>
-<br><br>in Encryption Data Tools generate new key with some unique key name provided (no spaces or special characters).
-<br><br>
-Important to use only 1 key at the time and add below line to /system/config.php file with key name that will be default <br>
-<b>	define('DATA_ENCRYPTION_KEYPAIR', 'your_key_name');</b><br>
-This is the key name that will be used for read/write at one given time.
-
-<br><br>
-<b>3. Encrypt all data:</b> <br>
-Now you need to run encryption for all the data using new key created at prior step. 
-<br> You can do this in Encryption Data Tools of Encrypt User's Data tab. Just follow the steps for "data encryption" process 
-
-<br><br>
-
-<b>4. Require login name:</b> <br>
-Customer emails are encrypted now. To prevent login issues and duplicate accounts, set "Require login name" setting to ON.
-<br> Setting is located in <a href="#admin#rt=setting/setting&active=checkout">Settings -> Checkout section</a> <br>
-Existing customers will be asked to create unique login name at next time they login to the account 
-
-<br><br>
-All customers data is secured now! Start testing!
-
-<br><br>
-<b>NOTES: </b><br>
-1. Keep Key in secure location with restricted file permissions for root and apache (webserver)<br>
-3. Backup your keys in some remote secure location. Lost keys will cause loss of all data<br>
-3. There is no key expiration management. <br>
-4. Search or look up by encrypted user data will not work (search by address, phone number, etc. will not work)<br>
-5. <b>Once data in encrypted there is NO undo and extension can not be disabled. </b> <br>
-These needs to be accounted for in key management procedures
-
-<br><br>
-<b>5. Migrate encryption key (optional):</b>
-<br>This process currently is not automated, but possible with below steps
-<br> - Generate new key pair
-<br> - Set new key as default key into configuration file
-<br> - Create and run custom script to decrypt data with original key and encrypt and write with new key. 
-
-<br><br>
-Need help configuring, supporting or extending functionality, 
-contact www.abantecart.com for forum or paid support
 
 </p>
+Back up your code and database, configuration and keys before starting. Lost private keys can make encrypted data unreadable.
+</p>
+
+<br />
+<h4>1. Configuration with keys stored in files</h4>
+<p>
+The examples use the key name <code>storekey</code> will be created in next step.<br /> 
+Create <code>/path/to/private/keys/</code> outside the public website directory.
+Allow your server's PHP account to read and write this directory; do not make it publicly accessible!
+</p>
+<p>Open AbanteCart's <code>system/config.php</code>. Inside the PHP block, add:</p>
+<pre>define('ENCRYPTION_KEYS_DIR', '/path/to/private/keys/');
+define('DATA_ENCRYPTION_ENABLED', true);
+define('ENCRYPTION_KEYS_STORAGE', 'file');</pre>
+<p>
+In admin, open <b>Encryption Data Manager &gt; Additional Settings</b>.
+Under <b>Generate Key Pair</b>, enter <code>storekey</code>, choose <b>2048</b> bits and <b>OPENSSL_KEYTYPE_RSA</b>,
+then click <b>Generate Key Pair</b>.
+Verify that <code>storekey.pub</code> and <code>storekey.prv</code> were created in the directory above.
+<br />
+Keep the private key secret and back up both files securely.
+</p>
+<p>After generating the pair, add this line to <code>system/config.php</code>:</p>
+<pre>define('DATA_ENCRYPTION_KEYPAIR', 'storekey');</pre>
+<p>Use your actual key name throughout. Do not add a constant twice; edit an existing definition instead.</p>
+
+<br />
+
+<h4>2. Encrypt and check the data</h4>
+<p>
+In <b>Additional Settings &gt; Encrypt Data</b>, select <code>storekey</code>.
+Turn <b>Test Mode ON</b> and click the <b>bottom Encrypt Data</b> button.
+Test Mode does not save encrypted records. Review the counts, any errors and <code>system/logs/error.txt</code>.
+If existing records are expected but the result is zero, do not assume the migration succeeded.
+</p>
+<p>
+For the actual operation, turn <b>Test Mode OFF</b> and click the same bottom button.
+<b>Remove source data</b> is a separate choice: unchecked keeps the original records; checked deletes each original after its successful encrypted copy.
+The upper <b>Encrypt Data</b> button in <b>Encryption Usage</b> is for changing the key on already encrypted data.
+</p>
+<p>Turn <b>Require login name ON</b> in <a href="#admin#rt=setting/setting/checkout&amp;active=checkout" target="_blank">Settings &gt; Checkout</a>.
+Verify customer login, readable addresses and order details in both storefront and admin.
+Do not disable encryption after encrypted data is in use. Searches on encrypted fields may be limited.
+</p>
+<p>Try to create a new customer account. It should be saved in the <code>tableprefix_customers_enc</code> database table and raw email should not be readable in database. Login to this customer in storefront and try to edit email. You should see the customer raw email in storefront.</p>
+
+
+
+
+<br />
+<h4>3. Optional configuration for the same keys from environment storage</h4>
+<p>
+Keep the same key pair and <code>DATA_ENCRYPTION_KEYPAIR</code>. Switching storage does not require generating a new key or encrypting the data again.
+In your Linux hosting terminal, run these commands separately:
+</p>
+<pre>openssl base64 -A -in "/path/to/private/keys/storekey.pub"; echo
+openssl base64 -A -in "/path/to/private/keys/storekey.prv"; echo</pre>
+<p>
+The first command prints the public key value; the second prints the private key value.
+Copy each entire output line, including any final <code>=</code>. Do not copy the terminal prompt.
+These values encode the complete PEM files, including their BEGIN/END lines. Base64 is encoding, not additional encryption.
+</p>
+<p>
+In the examples below, replace <code>PUBLIC_BASE64</code> with the first output and <code>PRIVATE_BASE64</code> with the second.
+Keep each value on one line inside the quotes.
+For the key name <code>storekey</code>, use <code>AC_ENC_KEY_STOREKEY_PUB</code> and <code>AC_ENC_KEY_STOREKEY_PRV</code>.
+If your key has another name, uppercase it and replace runs of non-alphanumeric characters with underscores.
+</p>
+<p>
+<b>Choose one method.</b> Paths and commands below are examples for Debian/Ubuntu with PHP 8.3; adjust them to your server.
+Edit the configuration already serving your site, rather than replacing it or creating a second PHP location or virtual host.
+On managed hosting, ask support to apply the appropriate example if you cannot edit server configuration.
+</p>
+
+
+<br />
+<h5>PHP-FPM - Pool Configuration</h5>
+<p>
+Use this for either Apache or Nginx when the site runs PHP-FPM.
+Open the site's existing pool file, for example <code>/etc/php/8.3/fpm/pool.d/www.conf</code>.
+Inside the correct pool, below its heading such as <code>[www]</code>, add:
+</p>
+<pre>env[AC_ENC_KEY_STOREKEY_PUB] = "PUBLIC_BASE64"
+env[AC_ENC_KEY_STOREKEY_PRV] = "PRIVATE_BASE64"</pre>
+<p>
+Leave <code>clear_env = yes</code> enabled; the two explicit entries are passed to that pool's workers.
+On a server hosting several sites, use the site's dedicated pool so other sites do not receive its keys.
+</p>
+<p>
+To keep the values in a separate file, put the same two lines in <code>/etc/abantecart/php-fpm-keys.conf</code>
+(create the directory if necessary), then add this line inside the site's existing pool instead of the two entries:
+</p>
+<pre>include = /etc/abantecart/php-fpm-keys.conf</pre>
+<p>Check the configuration and reload PHP-FPM only if the check succeeds:</p>
+<pre>sudo php-fpm8.3 -t &amp;&amp; sudo systemctl reload php8.3-fpm</pre>
+<p>No Apache or Nginx reload is needed for this method.</p>
+
+
+<br />
+<h5>Apache VPS - VirtualHost Configuration</h5>
+<p>
+Use this example when PHP runs as an Apache module (<code>mod_php</code>).
+If Apache uses PHP-FPM, use the pool method above instead.
+Open the site's existing VirtualHost file, for example <code>/etc/apache2/sites-available/example.com.conf</code>.
+Add these two lines inside the VirtualHost serving AbanteCart:
+</p>
+<pre>SetEnv AC_ENC_KEY_STOREKEY_PUB "PUBLIC_BASE64"
+SetEnv AC_ENC_KEY_STOREKEY_PRV "PRIVATE_BASE64"</pre>
+<p>
+For HTTPS, use the existing HTTPS VirtualHost, not only the HTTP redirect VirtualHost.
+To store the values separately, put the two <code>SetEnv</code> lines in <code>/etc/abantecart/apache-keys.conf</code>
+and put this line inside the VirtualHost instead:
+</p>
+<pre>Include "/etc/abantecart/apache-keys.conf"</pre>
+<p>If <code>mod_env</code> is not enabled, enable it, then check and reload Apache:</p>
+<pre>sudo a2enmod env
+sudo apachectl configtest &amp;&amp; sudo systemctl reload apache2</pre>
+
+
+<br />
+<h5>Nginx - FastCGI Configuration</h5>
+<p>
+This is an alternative to setting keys in the PHP-FPM pool.
+Open the site's existing Nginx configuration, for example <code>/etc/nginx/sites-available/example.com</code>.
+Inside its existing PHP <code>location</code> block, after the existing FastCGI include, add:
+</p>
+<pre>fastcgi_param AC_ENC_KEY_STOREKEY_PUB "PUBLIC_BASE64";
+fastcgi_param AC_ENC_KEY_STOREKEY_PRV "PRIVATE_BASE64";</pre>
+<p>
+Keep the existing <code>include</code>, <code>SCRIPT_FILENAME</code> and <code>fastcgi_pass</code> settings unchanged.
+Alternatively, put the two <code>fastcgi_param</code> lines in <code>/etc/abantecart/nginx-keys.conf</code>
+and add this inside the same PHP location block instead:
+</p>
+<pre>include /etc/abantecart/nginx-keys.conf;</pre>
+<p>Check the configuration and reload Nginx only if the check succeeds:</p>
+<pre>sudo nginx -t &amp;&amp; sudo systemctl reload nginx</pre>
+<p>
+Nginx supplies these as request-level FastCGI parameters, not process-wide environment variables.
+AbanteCart's key loader supports these through its PHP environment/server-variable lookup.
+</p>
+
+<p>
+<b>Protect the configuration:</b> Keep secret files outside the website's public directory and version control.
+Where the server master runs as root, restrict each included file to root:
+</p>
+<pre>sudo chown root:root /etc/abantecart/CHOSEN_FILE.conf
+sudo chmod 600 /etc/abantecart/CHOSEN_FILE.conf</pre>
+<p>
+Replace <code>CHOSEN_FILE.conf</code> with the actual included filename from your chosen method.
+For non-root services, grant access only to the service account that must load it.
+Do not expose the values through <code>phpinfo()</code>, debugging pages or logs.
+Shell exports and a standalone <code>.env</code> file do not automatically configure website PHP;
+CLI scripts and cron jobs need their own environment setup.
+After loading your chosen configuration, continue with section 4.
+</p>
+
+
+<br />
+
+<h4>4. Switch AbanteCart to env-only storage</h4>
+<p>Once the server configuration is loaded, open <code>system/config.php</code> and replace:</p>
+<pre>define('ENCRYPTION_KEYS_STORAGE', 'file');</pre>
+<p>with:</p>
+<pre>define('ENCRYPTION_KEYS_STORAGE', 'env');</pre>
+<p>Keep these existing lines unchanged:</p>
+<pre>define('DATA_ENCRYPTION_ENABLED', true);
+define('DATA_ENCRYPTION_KEYPAIR', 'storekey');</pre>
+<p>
+You may remove <code>ENCRYPTION_KEYS_DIR</code> if you no longer generate or load key files.
+Do not delete your secure key backups.
+If <code>ENCRYPTION_KEYS_STORAGE</code> is omitted, the default is <code>auto</code>: environment first, then files.
+Use explicit <code>env</code> to verify there is no file fallback.
+</p>
+<p>
+In a fresh browser session, open an existing customer's address and order created in file mode.
+Then create a new customer or order and reopen its details in storefront and admin.
+Both checks must succeed. If existing data becomes unreadable, restore the <code>file</code> setting and key-directory line while investigating the server environment.
+Changing the key itself is a separate key-rotation operation.
+</p>
+
+
+<p>
+Need help configuring, supporting or extending functionality, 
+contact AbanteCart Community forum or <a href="https://managed.abantecart.com/" target="_blank">paid support</a></p>
