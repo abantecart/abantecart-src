@@ -365,13 +365,19 @@ class ModelAccountCustomer extends Model
         }
 
         //prepare extended fields values
-        $extFields = (array) $priorData['ext_fields'];
-        $colNames = array_keys($this->data['customer_column_list']);
-        //ignore store_name.
-        $colNames[] = 'store_name';
-        if ($this->dcrypt->active) {
-            $colNames[] = 'key_id';
-        }
+        //real table columns (keys of prior data) and ext_fields itself must not get into ext_fields.
+        //Otherwise, with encryption (full data set merge) ext_fields nests into itself on every update
+        //and exceeds JSON depth limit (constraint error 4025)
+        $colNames = array_unique(
+            array_merge(
+                array_keys($this->data['customer_column_list']),
+                array_keys((array) $priorData),
+                ['ext_fields', 'store_name', 'key_id']
+            )
+        );
+        //clean up previously saved data from table columns and nested ext_fields
+        $priorExtFields = (array) $priorData['ext_fields'];
+        $extFields = array_diff_key($priorExtFields, array_flip($colNames));
 
         foreach ($inData as $key => $value) {
             if (in_array($key, $colNames)) {
@@ -389,7 +395,8 @@ class ModelAccountCustomer extends Model
             }
         }
 
-        if ($extFields) {
+        //save also when cleaned up to empty to replace the broken nested value
+        if ($extFields || $priorExtFields) {
             $updateArr[] = "`ext_fields` = '" . $this->db->escape(js_encode($extFields)) . "'";
         }
 
