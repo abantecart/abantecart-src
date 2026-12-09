@@ -246,29 +246,43 @@ class ModelLocalisationCurrency extends Model
                                     WHERE code != '".$this->db->escape($base_currency_code)."'
                                         AND date_modified > '".date("Y-m-d H:i:s", strtotime('-1 day'))."'");
 
+        $fallback = null;
         foreach ($query->rows as $result) {
             $url = 'https://www.alphavantage.co/query?function=CURRENCY_EXCHANGE_RATE&from_currency='.$base_currency_code.'&to_currency='.$result['code'].'&apikey='.$api_key;
             $connect = new AConnect(true);
             $json = $connect->getData($url);
-            if (!$json) {
+            $value = 0;
+            if (isset($json["Realtime Currency Exchange Rate"]["5. Exchange Rate"])) {
+                $value = (float)$json["Realtime Currency Exchange Rate"]["5. Exchange Rate"];
+            } else {
+                if (isset($json['Information'])) {
+                    $msg = 'Currency Auto Updater Info: '.$json['Information'];
+                    $error = new AError($msg);
+                    $error->toLog()->toMessages();
+                }
+                // No rate from Alpha Vantage (request limit of the key, or no answer):
+                // use the ECB reference rate for the pair, fetched once per run.
+                if ($fallback === null) {
+                    $data = $connect->getData('https://allratestoday.com/api/open/latest/'.$base_currency_code);
+                    $fallback = isset($data['rates']) && is_array($data['rates']) ? $data['rates'] : [];
+                }
+                if (isset($fallback[$result['code']])) {
+                    $value = (float)$fallback[$result['code']];
+                }
+            }
+
+            if ($value <= 0) {
                 $msg = 'Currency Auto Updater Warning: Currency rate code '.$result['code'].' not updated.';
                 $error = new AError($msg);
                 $error->toLog()->toMessages();
                 continue;
             }
 
-            if (isset($json["Realtime Currency Exchange Rate"]["5. Exchange Rate"])) {
-                $value = (float)$json["Realtime Currency Exchange Rate"]["5. Exchange Rate"];
-                $this->db->query(
-                    "UPDATE ".$this->db->table("currencies")." 
-                            SET value = '".$value."', 
-                                date_modified = NOW() 
-                            WHERE code = '".$this->db->escape($result['code'])."'");
-            } elseif (isset($json['Information'])) {
-                $msg = 'Currency Auto Updater Info: '.$json['Information'];
-                $error = new AError($msg);
-                $error->toLog()->toMessages();
-            }
+            $this->db->query(
+                "UPDATE ".$this->db->table("currencies")." 
+                        SET value = '".$value."', 
+                            date_modified = NOW() 
+                        WHERE code = '".$this->db->escape($result['code'])."'");
             usleep(500);
         }
 
