@@ -1,0 +1,116 @@
+The FedEx extension integrates FedEx shipping rates into your AbanteCart store. It requests live rates from the
+FedEx REST API (Rates and Transit Times API) and shows the enabled FedEx services to customers at checkout and in
+the shopping cart shipping estimate.
+
+<h4>Requirements</h4>
+<ul>
+    <li>A FedEx shipping account (account number).</li>
+    <li>A FedEx Developer Portal project with access to the <strong>Rates and Transit Times API</strong>.</li>
+    <li>PHP 8.2 or newer with the <em>curl</em> extension.</li>
+    <li>Outgoing HTTPS connections from your server to <em>apis.fedex.com</em> (production) and
+        <em>apis-sandbox.fedex.com</em> (test mode).</li>
+</ul>
+<div>The extension works only with the FedEx REST API (OAuth). The old SOAP Web Services credentials
+(Key, Password and Meter Number) are not supported. If you used the old "default_fedex" extension, create new REST API
+credentials as described below.</div>
+
+<h4>Obtain FedEx API credentials</h4>
+<ol>
+    <li>
+        <p><strong>Create a FedEx Developer account:</strong></p>
+        <ul>
+            <li>Go to the <a href="https://developer.fedex.com/" target="_blank" rel="noopener noreferrer">FedEx Developer Portal</a>
+                and sign up or log in with your fedex.com user ID.</li>
+        </ul>
+    </li>
+    <li>
+        <p><strong>Create a project:</strong></p>
+        <ul>
+            <li>Open <em>My Projects</em> and click <em>Create API Project</em>.</li>
+            <li>Select <em>Rates and Transit Times API</em> when you are asked which APIs the project needs.</li>
+            <li>Link your FedEx shipping account number to the project.</li>
+        </ul>
+    </li>
+    <li>
+        <p><strong>Get test credentials:</strong></p>
+        <ul>
+            <li>Open the project and go to the <em>Test Key</em> tab. Copy the <em>API Key</em> and the <em>Secret Key</em>.</li>
+            <li>Test keys work only with Test Mode set to <em>Yes</em>.</li>
+        </ul>
+    </li>
+    <li>
+        <p><strong>Get production credentials:</strong></p>
+        <ul>
+            <li>When you are ready to go live, open the <em>Production Key</em> tab of the project and follow the steps
+                to move it to production. Copy the production <em>API Key</em> and <em>Secret Key</em>.</li>
+            <li>Production keys work only with Test Mode set to <em>No</em>.</li>
+        </ul>
+    </li>
+</ol>
+
+<h4>Install and configure the extension</h4>
+<ol>
+    <li>Go to <em>Extensions &rarr; Shipping</em>, find <strong>FedEx</strong> and click <em>Install</em>.</li>
+    <li>Open the extension settings and fill in:
+        <ul>
+            <li><strong>FedEx API Key</strong> and <strong>FedEx Secret Key</strong> &ndash; the keys of your project for
+                the selected environment.</li>
+            <li><strong>Account Number</strong> &ndash; your FedEx shipping account number.</li>
+            <li><strong>Test Mode</strong> &ndash; <em>Yes</em> for sandbox (test) keys, <em>No</em> for production keys.</li>
+            <li><strong>Address, City, State, Zip/postal code, Country</strong> &ndash; the address you ship from.
+                Zip and Country are required. Country and State must be two-letter codes (for example <em>US</em> and
+                <em>TN</em>). State is required for the USA and Canada.</li>
+            <li><strong>Quote Type</strong> &ndash; quote rates for residential or commercial delivery.
+                With <em>Residential</em> FedEx returns <em>Home Delivery</em> instead of <em>Ground</em>.</li>
+            <li><strong>Additional Charges</strong> &ndash; a fixed amount (in the store default currency) added once
+                to every FedEx rate. It is not added when the cart contains only free-shipping or fixed-price products.</li>
+            <li><strong>Services</strong> &ndash; check the FedEx services to offer to customers.
+                The <em>FEDEX Ground / Home Delivery</em> checkbox enables both FedEx Ground and FedEx Home Delivery.</li>
+            <li><strong>Tax Class</strong> &ndash; the tax class applied to the shipping cost.</li>
+            <li><strong>Location</strong> &ndash; show FedEx only for addresses in the selected location, or for all locations.</li>
+            <li><strong>Sort Order</strong> &ndash; the position of FedEx among other shipping methods.</li>
+        </ul>
+    </li>
+    <li>Turn the extension <em>ON</em> and click <em>Save</em>.</li>
+    <li>Click the <em>Test</em> button next to Test Mode. It requests a rate for a 1 lb package shipped to your own
+        address. A success message means the credentials, account number and address are correct.
+        Otherwise the message shows the error returned by FedEx.</li>
+</ol>
+
+<h4>How rates are calculated</h4>
+<ul>
+    <li>All regular products in the cart are rated as one package. Their weight is converted to pounds; a product
+        without weight is counted as 0.1 lb.</li>
+    <li>Every unit of a product with <em>Ship Individually</em> enabled is rated as a separate package.
+        All packages are sent to FedEx in one request (up to 99 packages per request).</li>
+    <li>Products with <em>Free Shipping</em> are not rated. Products with a fixed <em>Shipping Price</em> add that
+        price to every FedEx quote instead of being rated.</li>
+    <li>Your negotiated (account) rate is used when FedEx returns it; otherwise the list rate is used.</li>
+    <li>If FedEx returns rates in a currency other than the store default currency, that currency must exist in
+        <em>System &rarr; Localisations &rarr; Currencies</em>, otherwise the rate is skipped.</li>
+</ul>
+
+<h4>Notes</h4>
+<ol>
+    <li>
+        <p>Product weights</p>
+        <p>Set the weight for all products you ship with FedEx. Missing weights lead to inaccurate rates.</p>
+    </li>
+    <li>
+        <p>Shipping estimate in the cart</p>
+        <p>The estimate needs only the country, state and postal code. Street and city are sent to FedEx when
+            the customer has entered them.</p>
+    </li>
+    <li>
+        <p>Errors</p>
+        <p>If customers see <em>Service is not available in your area</em>, check <em>System &rarr; Logs &rarr; Error Logs</em>.
+            FedEx errors are logged with the prefix <em>Fedex REST error</em> and contain the FedEx error code and message.</p>
+    </li>
+    <li>
+        <p>Access tokens</p>
+        <p>The extension caches the FedEx OAuth access token in the <em>system/cache/fedex</em> folder until it expires.
+            The cached token is tied to the API Key and the Test Mode: a new API Key or a switch of Test Mode
+            requests a new token at once. If you change only the Secret Key, clear the cache
+            (<em>System &rarr; Cache</em>) or delete the <em>system/cache/fedex</em> folder.</p>
+    </li>
+</ol>
