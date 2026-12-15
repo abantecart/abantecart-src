@@ -1,11 +1,22 @@
 /*
-AbanteCart admin main CSS stylesheet.css
+ *   $Id$
+ *
+ *   AbanteCart, Ideal OpenSource Ecommerce Solution
+ *   http://www.AbanteCart.com
+ *
+ *   Copyright © 2011-2026 Belavier Commerce LLC
+ *
+ *   This source file is subject to Open Software License (OSL 3.0)
+ *   License details are bundled with this package in the file LICENSE.txt.
+ *   It is also available at this URL:
+ *   <http://www.opensource.org/licenses/OSL-3.0>
+ *
+ *  UPGRADE NOTE:
+ *    Do not edit or add to this file if you wish to upgrade AbanteCart to newer
+ *    versions in the future. If you wish to customize AbanteCart for your
+ *    needs, please refer to http://www.AbanteCart.com for more information.
+ */
 
-Developers: Pavel Rojkov (projkov@abantecart.com)
-
-AbanteCart brand color styles: #064770 (dark blue) #F19013 (Orange)
-
-*/
 @import url('bootstrap.min.css');
 @import url('bootstrap.custom.css');
 @import url('jquery-ui/ui-lightness/jquery-ui-1.10.4.custom.min.css');
@@ -488,6 +499,11 @@ h1 a:hover, h2 a:hover, h3 a:hover {
     display: inline-block;
     left: 40px;
     position: absolute;
+    top: -6px;
+}
+.dropdown-menu-sm.pull-right:after {
+    right: 16px !important;
+    left: auto;
     top: -6px;
 }
 

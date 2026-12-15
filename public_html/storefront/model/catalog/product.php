@@ -210,7 +210,7 @@ class ModelCatalogProduct extends Model
                     $total_quantity += max($row['quantity'], 0);
                 }
             }
-            //if some of option value have a "subtract" "NO", think product is available
+            //if some of the option value have a "subtract" "NO", think product is available
             if ($total_quantity == 0 && !$trackable) {
                 $total_quantity = true;
             }
@@ -1319,6 +1319,7 @@ class ModelCatalogProduct extends Model
      */
     public function getProductsFromIDs($products)
     {
+        $products = filterIntegerIdList($products);
         if (!$products) {
             return [];
         }

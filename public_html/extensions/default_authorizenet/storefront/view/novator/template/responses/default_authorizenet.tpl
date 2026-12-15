@@ -57,6 +57,33 @@
                 $('#anetBtn').click();
                 return false;
             });
+        watchAcceptUiClose();
+    }
+
+    //AcceptUI modal close button is inside a cross-origin iframe.
+    //On close the iframe sends postMessage {verifyOrigin: 'AcceptMain', type: 'CLOSE_IFRAME'}
+    function watchAcceptUiClose() {
+        if (window.anetCloseListener) {
+            window.removeEventListener('message', window.anetCloseListener);
+        }
+        window.anetCloseListener = function (event) {
+            if (!/^https:\/\/[a-z0-9.-]+\.authorize\.net$/.test(event.origin)) {
+                return;
+            }
+            const data = event.data;
+            if (!data || typeof data !== 'object'
+                || data.verifyOrigin !== 'AcceptMain'
+                || data.type !== 'CLOSE_IFRAME'
+            ) {
+                return;
+            }
+            try {
+                resetLockedButton($('#<?php echo $submit->name ?>'));
+            } catch (e) {
+                console.log(e);
+            }
+        };
+        window.addEventListener('message', window.anetCloseListener);
     }
 
     function responseHandler(response) {

@@ -77,6 +77,8 @@ class ModelCheckoutOrder extends Model
             'payment_method_key'      => 'string',
             'comment'                 => 'string',
         ];
+        //keep the list of base columns to distinguish extension's custom columns
+        $this->data['base_order_column_list'] = $this->data['order_column_list'];
         $this->data['order_product_column_list'] = [
             'product_id'      => 'int',
             'name'            => 'string',
@@ -258,9 +260,13 @@ class ModelCheckoutOrder extends Model
                 //remove
             } else {
                 //do not clear custom columns during order rebuild
-                $priorData = array_intersect($query->row, (array) $this->data['order_column_list']);
+                $customColumns = array_diff_key(
+                    (array) $this->data['order_column_list'],
+                    (array) $this->data['base_order_column_list']
+                );
+                $priorData = array_intersect_key($query->row, $customColumns);
                 foreach ($priorData as $key => $value) {
-                    if ($value) {
+                    if ($value && !isset($data[$key])) {
                         $data[$key] = $value;
                     }
                 }
@@ -1065,7 +1071,7 @@ class ModelCheckoutOrder extends Model
             }
             //silent sending
             $mail->send(true);
-        } catch (\Exception $e) {
+        } catch (Exception $e) {
             $this->log->write('Order status update email for failed: ' . $e->getMessage());
         }
     }
@@ -1183,7 +1189,7 @@ class ModelCheckoutOrder extends Model
                 $mail->setSender($orderData['store_name']);
                 $mail->setTemplate('admin_order_status_notify', $data);
                 $mail->send(true);
-            } catch (\Exception $e) {
+            } catch (Exception $e) {
                 $this->log->write('Order status update email for Admin failed: ' . $e->getMessage());
             }
         }
@@ -1412,7 +1418,8 @@ class ModelCheckoutOrder extends Model
      */
     public function getProductsPurchasedByCustomer($customerId, $productIds)
     {
-        if (!(int) $customerId || !is_array($productIds) || empty($productIds)) {
+        $productIds = filterIntegerIdList($productIds);
+        if (!(int) $customerId || empty($productIds)) {
             return [];
         }
 

@@ -18,7 +18,7 @@
 	<note>true</note>
 	<help_file><![CDATA[help.txt]]></help_file>
 	<install>
-		<sql>install.sql</sql>
+		<trigger>install.php</trigger>
 	</install>
 	<uninstall>
 		<sql>uninstall.sql</sql>

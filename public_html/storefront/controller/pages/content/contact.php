@@ -1,4 +1,5 @@
 <?php
+
 /*
  *   $Id$
  *
@@ -17,14 +18,14 @@
  *    versions in the future. If you wish to customize AbanteCart for your
  *    needs, please refer to http://www.AbanteCart.com for more information.
  */
-
+/** @noinspection PhpMultipleClassDeclarationsInspection */
 if (!defined('DIR_CORE')) {
     header('Location: static_pages/');
 }
 
 class ControllerPagesContentContact extends AController
 {
-    const formTxtId = 'ContactUsFrm';
+    const string formTxtId = 'ContactUsFrm';
     public $error = [];
     /**
      * @var AForm
@@ -70,7 +71,8 @@ class ControllerPagesContentContact extends AController
             $this->data['mail_template_data']['store_name'] = $this->config->get('store_name');
             $this->data['mail_template_data']['store_url'] = $this->config->get('config_url') . $this->config->get('seo_prefix');
             $this->data['mail_template_data']['text_project_label'] = htmlspecialchars_decode(project_base());
-            $this->data['mail_template_data']['entry_enquiry'] = $this->data['mail_plain_text']
+            $this->data['mail_template_data']['entry_enquiry'] 
+                = $this->data['mail_plain_text']
                 = $this->language->get('entry_enquiry');
             $this->data['mail_plain_text'] .= "\r\n" . $post['enquiry'] . "\r\n";
             $this->data['mail_template_data']['enquiry'] = nl2br($post['enquiry'] . "\r\n");
