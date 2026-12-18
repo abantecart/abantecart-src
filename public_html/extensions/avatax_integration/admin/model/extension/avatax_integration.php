@@ -5,7 +5,7 @@
  *   AbanteCart, Ideal OpenSource Ecommerce Solution
  *   http://www.AbanteCart.com
  *
- *   Copyright © 2011-2025 Belavier Commerce LLC
+ *   Copyright © 2011-2026 Belavier Commerce LLC
  *
  *   This source file is subject to Open Software License (OSL 3.0)
  *   License details are bundled with this package in the file LICENSE.txt.
@@ -17,6 +17,8 @@
  *    versions in the future. If you wish to customize AbanteCart for your
  *    needs, please refer to http://www.AbanteCart.com for more information.
  */
+
+/** @noinspection PhpMultipleClassDeclarationsInspection */
 
 use Symfony\Component\Mailer\Exception\TransportExceptionInterface;
 
@@ -113,7 +115,7 @@ class ModelExtensionAvataxIntegration extends Model
         $query = $this->db->query(
             "SELECT * 
             FROM " . $this->db->table("avatax_customer_settings_values") . " 
-            WHERE customer_id=" . (int)$customer_id . " 
+            WHERE customer_id=" . $customer_id . " 
             LIMIT 1"
         );
         if ($query->num_rows == 1) {
@@ -139,16 +141,18 @@ class ModelExtensionAvataxIntegration extends Model
             $this->db->query(
                 "UPDATE " . $this->db->table("avatax_customer_settings_values") . " 
                 SET " . $set_string . "  
-                WHERE customer_id=" . (int)$customer_id
+                WHERE customer_id=" . $customer_id
             );
             //send email when declined
             if ($data['status'] == 2 && $query->row['status'] != 2) {
-                $this->load->model('sale/customer');
-                $customer_info = $this->model_sale_customer->getCustomer($customer_id);
+                /** @var ModelSaleCustomer $cMdl */
+                $cMdl = $this->load->model('sale/customer');
+                $customer_info = $cMdl->getCustomer($customer_id);
                 if ($customer_info) {
                     $this->load->language('avatax_integration/avatax_integration');
-                    $this->load->model('setting/store');
-                    $store_info = $this->model_setting_store->getStore($customer_info['store_id']);
+                    /** @var ModelSettingStore $sMdl */
+                    $sMdl = $this->load->model('setting/store');
+                    $store_info = $sMdl->getStore($customer_info['store_id']);
                     $mail = new AMail($this->config);
                     $mail->setTo($customer_info['email']);
                     $mail->setFrom($this->config->get('store_main_email'));
@@ -181,14 +185,13 @@ class ModelExtensionAvataxIntegration extends Model
             $this->db->query(
                 "INSERT INTO " . $this->db->table("avatax_customer_settings_values") . " 
                 (customer_id,`status`,`exemption_number`,`entity_use_code`)  
-                VALUES (" . (int)$customer_id . ",
+                VALUES (" . $customer_id . ",
                         " . (int)$data['status'] . ",
                         '" . $this->db->escape($data['exemption_number']) . "',
                         '" . $this->db->escape($data['entity_use_code']) . "')"
             );
 
         }
-
         return true;
     }
 }
