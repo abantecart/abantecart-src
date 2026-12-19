@@ -932,22 +932,56 @@ function canChangeExecTime()
     }
 }
 
+/**
+ * Converts php.ini shorthand size notation (e.g. "128M", "2G", "512k") into bytes.
+ * Values "0" and "-1" (unlimited) are returned as is.
+ *
+ * @param string|int|false $value
+ *
+ * @return int
+ */
+function iniSizeToBytes($value)
+{
+    $value = trim((string) $value);
+    if ($value === '') {
+        return 0;
+    }
+    $number = (int) $value;
+    switch (strtolower(substr($value, -1))) {
+        case 'g':
+            return $number * 1073741824;
+        case 'm':
+            return $number * 1048576;
+        case 'k':
+            return $number * 1024;
+        default:
+            return $number;
+    }
+}
+
 function getMemoryLimitInBytes()
 {
-    $size_str = ini_get('memory_limit');
-    switch (substr($size_str, -1)) {
-        case 'M':
-        case 'm':
-            return (int) $size_str * 1048576;
-        case 'K':
-        case 'k':
-            return (int) $size_str * 1024;
-        case 'G':
-        case 'g':
-            return (int) $size_str * 1073741824;
-        default:
-            return $size_str;
-    }
+    return iniSizeToBytes(ini_get('memory_limit'));
+}
+
+/**
+ * Returns max size of a file that can be uploaded based on php directives
+ * upload_max_filesize and post_max_size. Returns 0 when no limit is set.
+ *
+ * @return int
+ */
+function getMaxUploadSizeInBytes()
+{
+    $limits = array_filter(
+        [
+            iniSizeToBytes(ini_get('upload_max_filesize')),
+            iniSizeToBytes(ini_get('post_max_size')),
+        ],
+        function ($v) {
+            return $v > 0;
+        }
+    );
+    return $limits ? min($limits) : 0;
 }
 
 function is_valid_url($validate_url)

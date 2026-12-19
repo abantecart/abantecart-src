@@ -55,6 +55,7 @@ function run_system_check($registry, $mode = 'log')
         $mLog = array_merge($mLog, checkPhpConfiguration());
         $mLog = array_merge($mLog, checkDangerousPhpFunctions());
         $mLog = array_merge($mLog, check_server_configuration($registry));
+        $mLog = array_merge($mLog, checkDatabaseFilePrivilege($registry));
         $mLog = array_merge($mLog, check_order_statuses($registry));
         $mLog = array_merge($mLog, check_web_access());
     }
@@ -443,6 +444,75 @@ function checkDangerousPhpFunctions()
             'type'  => 'W',
         ];
     }
+
+    return $output;
+}
+
+/**
+ * Checks if database user has FILE privilege. With it, the database server can read and write files
+ * (SELECT ... INTO OUTFILE, LOAD_FILE(), LOAD DATA INFILE), for ex. to upload a webshell via SQL-injection.
+ *
+ * @param Registry $registry
+ *
+ * @return array
+ * @throws AException
+ */
+function checkDatabaseFilePrivilege($registry)
+{
+    $output = [];
+    /** @var ADB $db */
+    $db = $registry->get('db');
+    if (!$db) {
+        return $output;
+    }
+
+    $hasFilePrivilege = false;
+    $result = $db->query("SHOW GRANTS FOR CURRENT_USER()", true);
+    if ($result && $result->rows) {
+        foreach ($result->rows as $row) {
+            $grant = (string)current($row);
+            //FILE is a global privilege only: GRANT <privileges> ON *.* TO ...
+            if (!preg_match('/^GRANT\s+(.+?)\s+ON\s+\*\.\*\s+TO\s/i', $grant, $m)) {
+                continue;
+            }
+            $privileges = array_map(
+                fn($p) => strtoupper(trim($p)),
+                explode(',', $m[1])
+            );
+            if (array_intersect($privileges, ['FILE', 'ALL', 'ALL PRIVILEGES'])) {
+                $hasFilePrivilege = true;
+                break;
+            }
+        }
+    }
+
+    if (!$hasFilePrivilege) {
+        return $output;
+    }
+
+    $result = $db->query("SELECT @@secure_file_priv as secure_file_priv", true);
+    $secureFilePriv = $result ? $result->row['secure_file_priv'] : null;
+    if ($secureFilePriv === null) {
+        $dirs = 'Option secure_file_priv is NULL, so import/export of files is disabled by the server now.';
+        $type = 'N';
+    } elseif ($secureFilePriv === '') {
+        $dirs = '<b>Option secure_file_priv is empty, so the database server can read and write files '
+            . 'in any directory, including the web root!</b>';
+        $type = 'W';
+    } else {
+        $dirs = 'Option secure_file_priv limits file operations to directory: ' . htmlspecialchars($secureFilePriv) . '.';
+        $type = 'N';
+    }
+
+    $output['db_file_privilege'] = [
+        'title' => 'Database user has FILE privilege',
+        'body'  => 'Database user of AbanteCart has the FILE privilege. It allows the database server to read '
+            . 'and write files (SELECT ... INTO OUTFILE, LOAD_FILE(), LOAD DATA INFILE), which can be used '
+            . 'to upload a webshell. ' . $dirs . ' AbanteCart does not need this privilege. '
+            . 'It is recommended to grant only privileges on the store database, for example: '
+            . '<i>GRANT ALL PRIVILEGES ON `database_name`.* TO \'user\'@\'host\';</i> and to revoke global ones.',
+        'type'  => $type,
+    ];
 
     return $output;
 }

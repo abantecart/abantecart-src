@@ -356,6 +356,7 @@ try {
         require_once(DIR_CORE . 'lib' . DS . 'attribute_manager.php');
         require_once(DIR_CORE . 'lib' . DS . 'ALanguageManager.php');
         require_once(DIR_CORE . 'lib' . DS . 'backup.php');
+        require_once(DIR_CORE . 'lib' . DS . 'ASqlDumpValidator.php');
         require_once(DIR_CORE . 'lib' . DS . 'file_uploads_manager.php');
         require_once(DIR_CORE . 'lib' . DS . 'admin_commands.php');
         require_once(DIR_CORE . 'lib' . DS . 'im_manager.php');

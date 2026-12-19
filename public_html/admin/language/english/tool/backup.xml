@@ -53,6 +53,14 @@
 		<value><![CDATA[Warning: You do not have permission to modify backups!]]></value>
 	</definition>
 	<definition>
+		<key>error_permission_restore</key>
+		<value><![CDATA[Warning: Only users of Top Administrator group can restore database from SQL-file!]]></value>
+	</definition>
+	<definition>
+		<key>error_sql_restore</key>
+		<value><![CDATA[Warning: The SQL-file contains forbidden or unsupported statements. Nothing was restored. Only dumps with table structure and data are accepted (AbanteCart backup, mysqldump, phpMyAdmin). Details:]]></value>
+	</definition>
+	<definition>
 		<key>error_nothing_to_do</key>
 		<value><![CDATA[Warning: Please set what you want to backup or import!]]></value>
 	</definition>

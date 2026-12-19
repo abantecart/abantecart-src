@@ -562,6 +562,10 @@
 		<value><![CDATA[Click to browse the file]]></value>
 	</definition>
 	<definition>
+		<key>error_upload_max_file_size</key>
+		<value><![CDATA[File "{name}" ({size} KB) exceeds maximum allowed upload size of {maxSize} KB (see php directives upload_max_filesize and post_max_size).]]></value>
+	</definition>
+	<definition>
 		<key>text_browse</key>
 		<value><![CDATA[Browse]]></value>
 	</definition>

@@ -1999,9 +1999,28 @@ class FileHtmlElement extends HtmlElement
                 'placeholder'  => $this->placeholder,
                 'help_url'     => $this->help_url,
                 'value'        => $this->value,
+                //in KB (1000 bytes), as fileinput js-plugin expects
+                'max_file_size' => $this->getMaxFileSize(),
+                'text_max_file_size_error' => $this->language->get('error_upload_max_file_size'),
             ]
         );
         return $this->view->fetch($this->template ?: 'form/file.tpl');
+    }
+
+    /**
+     * Max allowed file size in KB (1000 bytes) based on php directives
+     * and optional element property max_file_size (KB). 0 means no limit.
+     *
+     * @return float
+     */
+    protected function getMaxFileSize()
+    {
+        $php_limit = round(getMaxUploadSizeInBytes() / 1000, 2);
+        $custom = (float) ($this->data['max_file_size'] ?? 0);
+        if ($custom > 0 && ($php_limit <= 0 || $custom < $php_limit)) {
+            return $custom;
+        }
+        return $php_limit;
     }
 }
 

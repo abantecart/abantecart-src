@@ -135,7 +135,60 @@ final class ADB
      */
     public function _query(string $sql, ?bool $noexcept = false)
     {
+        $this->checkFileWriting($sql);
         return $this->driver->query($sql, $noexcept);
+    }
+
+    /**
+     * Protection from writing and reading files by database server
+     * (webshell uploading via SELECT ... INTO OUTFILE/DUMPFILE, reading files via LOAD_FILE() and LOAD DATA/XML INFILE).
+     * AbanteCart does not load data into database from files.
+     * Throws fatal exception regardless of $noexcept flag.
+     * String literals, quoted identifiers and plain comments are ignored to avoid false positives on data
+     * (for example, a product review with the word "outfile"). Content of executable comments
+     * like /*!50000 ... *\/ is checked because MySQL runs it.
+     *
+     * @param string $sql
+     *
+     * @return void
+     * @throws AException
+     */
+    private function checkFileWriting(string $sql)
+    {
+        //fast check for the most of queries
+        if (stripos($sql, 'outfile') === false
+            && stripos($sql, 'dumpfile') === false
+            && stripos($sql, 'load_file') === false
+            && stripos($sql, 'infile') === false
+        ) {
+            return;
+        }
+        $code = preg_replace_callback(
+            '~\'(?:[^\'\\\\]|\\\\.|\'\')*\'' // single-quoted string
+            . '|"(?:[^"\\\\]|\\\\.|"")*"'           // double-quoted string
+            . '|`(?:[^`]|``)*`'                    // quoted identifier
+            . '|/\*.*?(?:\*/|$)'                    // multi-line and executable comments
+            . '|#[^\n]*'                           // single line comment
+            . '|--(?:[\x00-\x20][^\n]*|$)~s',     // single line comment
+            function ($m) {
+                $token = $m[0];
+                if (preg_match('~^/\*(?:!|M!)\d{0,6}(.*?)(?:\*/)?$~s', $token, $exec)) {
+                    //executable comment
+                    return ' ' . $exec[1] . ' ';
+                }
+                return $token[0] == "'" || $token[0] == '"' ? "''" : ' ';
+            },
+            $sql
+        );
+
+        if ($code === null || preg_match('/\b(OUTFILE|DUMPFILE|LOAD_FILE|INFILE)\b/i', $code)) {
+            throw new AException(
+                AC_ERR_MYSQL,
+                'Security error: file operations of database server '
+                . '(INTO OUTFILE/DUMPFILE, LOAD_FILE(), LOAD DATA/XML INFILE) are forbidden. '
+                . 'SQL: ' . mb_substr($sql, 0, 500)
+            );
+        }
     }
 
     /**
