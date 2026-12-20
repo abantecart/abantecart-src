@@ -5,7 +5,7 @@
  *   AbanteCart, Ideal OpenSource Ecommerce Solution
  *   http://www.AbanteCart.com
  *
- *   Copyright © 2011-2025 Belavier Commerce LLC
+ *   Copyright © 2011-2026 Belavier Commerce LLC
  *
  *   This source file is subject to Open Software License (OSL 3.0)
  *   License details are bundled with this package in the file LICENSE.txt.
@@ -860,21 +860,7 @@ class ACart
                 );
             }
         }
-        //tax for shipping
-        if (isset($this->cust_data['shipping_method']['tax_class_id'])) {
-            $tax_id = $this->cust_data['shipping_method']['tax_class_id'];
-            $cost = $this->cust_data['shipping_method']['cost'];
-            if (!isset($this->taxes[$tax_id])) {
-                $this->taxes[$tax_id]['tax'] = $this->tax->calcTotalTaxAmount($cost, $tax_id);
-            } else {
-                $this->taxes[$tax_id]['tax'] += $this->tax->calcTotalTaxAmount($cost, $tax_id);
-            }
-            //round
-            $this->taxes[$tax_id]['tax'] = round(
-                (float)$this->taxes[$tax_id]['tax'],
-                $decimal_place
-            );
-        }
+
         return $this->taxes;
     }
 

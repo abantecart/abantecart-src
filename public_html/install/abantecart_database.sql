@@ -1871,7 +1871,7 @@ INSERT INTO `ac_settings` (`group`, `key`, `value`) VALUES
 
 ('tax', 'tax_status', 1),
 ('tax', 'tax_sort_order', 5),
-('tax', 'tax_calculation_order', 2),
+('tax', 'tax_calculation_order', 5),
 ('tax', 'tax_total_type', 'tax'),
 
 ('balance', 'balance_status', 1),
