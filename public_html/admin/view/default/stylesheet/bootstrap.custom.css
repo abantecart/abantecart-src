@@ -1221,3 +1221,16 @@ dl {
 #hist_modal{
    z-index: 1060;
 }
+
+.m-0 { margin: 0 !important; }
+.p-0 { padding: 0 !important; }
+.py-0 { 
+    padding-top: 0 !important;
+    padding-bottom: 0 !important;
+}
+.px-0 { 
+    padding-left: 0 !important;
+    padding-right: 0 !important;
+}
+
+.border-0 { border: 0 !important; }

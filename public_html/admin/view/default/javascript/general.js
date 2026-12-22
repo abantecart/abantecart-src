@@ -9,6 +9,15 @@ jQuery(window).load(function() {
 
 
 jQuery(document).ready(function() {
+	$(document).on('click', '.toggle-password', function () {
+		var button = $(this);
+		var input = button.closest('.input-group-addon').prevAll('input.atext').first();
+		var visible = input.attr('type') === 'password';
+		input.attr('type', visible ? 'text' : 'password');
+		button.attr('aria-pressed', visible ? 'true' : 'false');
+		button.find('i').toggleClass('fa-eye', !visible).toggleClass('fa-eye-slash', visible);
+	});
+
 	//Process selected menu on page load
 	const currentUrl = String(document.location);
 	var route = getURLVar(currentUrl, 'rt');

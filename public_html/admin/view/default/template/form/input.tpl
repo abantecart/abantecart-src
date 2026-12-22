@@ -13,8 +13,13 @@
             }?>
         </datalist>
     <?php }
-if ( $required || $multilingual || $help_url || $history_url ) { ?>
-    <span class="input-group-addon">
+if ( $type == 'password' || $required || $multilingual || $help_url || $history_url ) { ?>
+    <div class="input-group-addon">
+    <?php if ( $type == 'password' ) { ?>
+        <button type="button" class="m-0 py-0 border-0 btn btn-default btn-xs toggle-password" aria-label="Password visibility" aria-pressed="false">
+            <i class="fa fa-eye" aria-hidden="true"></i>
+        </button>
+    <?php } ?>
     <?php if ( $required) { ?>
         <span class="required">*</span>
     <?php }
@@ -36,5 +41,5 @@ if ( $required || $multilingual || $help_url || $history_url ) { ?>
             <i class="fa fa-history fa-fw"></i>
         </a>
     <?php } ?>
-    </span>
+    </div>
 <?php } ?>
