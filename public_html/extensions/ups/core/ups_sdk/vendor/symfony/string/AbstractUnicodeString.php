@@ -164,11 +164,18 @@ abstract class AbstractUnicodeString extends AbstractString
     public function camel(): static
     {
         $str = clone $this;
-        $str->string = str_replace(' ', '', preg_replace_callback('/\b.(?!\p{Lu})/u', static function ($m) {
-            static $i = 0;
+        $parts = explode(' ', trim(preg_replace('/[^\pL0-9]++/u', ' ', $this->string)));
 
-            return 1 === ++$i ? ('İ' === $m[0] ? 'i̇' : mb_strtolower($m[0], 'UTF-8')) : mb_convert_case($m[0], \MB_CASE_TITLE, 'UTF-8');
-        }, preg_replace('/[^\pL0-9]++/u', ' ', $this->string)));
+        // the first word starts lowercased unless an uppercase letter follows (XMLHttpRequest, iPhone), the other ones start uppercased
+        if (!preg_match('/^.\p{Lu}/u', $parts[0])) {
+            $parts[0] = preg_replace_callback('/^./u', static fn ($m) => 'İ' === $m[0] ? 'i̇' : mb_strtolower($m[0], 'UTF-8'), $parts[0]);
+        }
+
+        for ($i = 1, $count = \count($parts); $i < $count; ++$i) {
+            $parts[$i] = preg_replace_callback('/^./u', static fn ($m) => mb_convert_case($m[0], \MB_CASE_TITLE, 'UTF-8'), $parts[$i]);
+        }
+
+        $str->string = implode('', $parts);
 
         return $str;
     }
@@ -371,7 +378,8 @@ abstract class AbstractUnicodeString extends AbstractString
     public function snake(): static
     {
         $str = $this->camel();
-        $str->string = mb_strtolower(preg_replace(['/(\p{Lu}+)(\p{Lu}\p{Ll})/u', '/([\p{Ll}0-9])(\p{Lu})/u'], '\1_\2', $str->string), 'UTF-8');
+        $str->string = preg_replace('/(\p{Lu})(?=\p{Lu}\p{Ll})/u', '\1_', $str->string);
+        $str->string = mb_strtolower(preg_replace('/([\p{Ll}0-9])(\p{Lu})/u', '\1_\2', $str->string), 'UTF-8');
 
         return $str;
     }
@@ -405,10 +413,16 @@ abstract class AbstractUnicodeString extends AbstractString
 
     public function trim(string $chars = " \t\n\r\0\x0B\x0C\u{A0}\u{FEFF}"): static
     {
-        if (" \t\n\r\0\x0B\x0C\u{A0}\u{FEFF}" !== $chars && !preg_match('//u', $chars)) {
-            throw new InvalidArgumentException('Invalid UTF-8 chars.');
+        if ('' === $chars) {
+            return clone $this;
         }
-        $chars = preg_quote($chars);
+        if (" \t\n\r\0\x0B\x0C\u{A0}\u{FEFF}" === $chars) {
+            $chars = preg_quote($chars);
+        } elseif (false === $ranges = preg_match('/\.\./u', $chars)) {
+            throw new InvalidArgumentException('Invalid UTF-8 chars.');
+        } else {
+            $chars = $ranges ? self::quoteCharRanges($chars) : preg_quote($chars);
+        }
 
         $str = clone $this;
         $str->string = preg_replace("{^[$chars]++|[$chars]++$}uD", '', $str->string);
@@ -418,10 +432,16 @@ abstract class AbstractUnicodeString extends AbstractString
 
     public function trimEnd(string $chars = " \t\n\r\0\x0B\x0C\u{A0}\u{FEFF}"): static
     {
-        if (" \t\n\r\0\x0B\x0C\u{A0}\u{FEFF}" !== $chars && !preg_match('//u', $chars)) {
-            throw new InvalidArgumentException('Invalid UTF-8 chars.');
+        if ('' === $chars) {
+            return clone $this;
         }
-        $chars = preg_quote($chars);
+        if (" \t\n\r\0\x0B\x0C\u{A0}\u{FEFF}" === $chars) {
+            $chars = preg_quote($chars);
+        } elseif (false === $ranges = preg_match('/\.\./u', $chars)) {
+            throw new InvalidArgumentException('Invalid UTF-8 chars.');
+        } else {
+            $chars = $ranges ? self::quoteCharRanges($chars) : preg_quote($chars);
+        }
 
         $str = clone $this;
         $str->string = preg_replace("{[$chars]++$}uD", '', $str->string);
@@ -451,10 +471,16 @@ abstract class AbstractUnicodeString extends AbstractString
 
     public function trimStart(string $chars = " \t\n\r\0\x0B\x0C\u{A0}\u{FEFF}"): static
     {
-        if (" \t\n\r\0\x0B\x0C\u{A0}\u{FEFF}" !== $chars && !preg_match('//u', $chars)) {
-            throw new InvalidArgumentException('Invalid UTF-8 chars.');
+        if ('' === $chars) {
+            return clone $this;
         }
-        $chars = preg_quote($chars);
+        if (" \t\n\r\0\x0B\x0C\u{A0}\u{FEFF}" === $chars) {
+            $chars = preg_quote($chars);
+        } elseif (false === $ranges = preg_match('/\.\./u', $chars)) {
+            throw new InvalidArgumentException('Invalid UTF-8 chars.');
+        } else {
+            $chars = $ranges ? self::quoteCharRanges($chars) : preg_quote($chars);
+        }
 
         $str = clone $this;
         $str->string = preg_replace("{^[$chars]++}uD", '', $str->string);
@@ -544,6 +570,27 @@ abstract class AbstractUnicodeString extends AbstractString
         return $width;
     }
 
+    /**
+     * Quotes $chars for a character class, reading "x..y" as a range of code points like trim() does with bytes.
+     */
+    private static function quoteCharRanges(string $chars): string
+    {
+        $chars = preg_split('//u', $chars, -1, \PREG_SPLIT_NO_EMPTY);
+        $n = \count($chars);
+        $class = '';
+
+        for ($i = 0; $i < $n; ++$i) {
+            if ($i + 3 < $n && '.' === $chars[$i + 1] && '.' === $chars[$i + 2] && ($from = mb_ord($chars[$i], 'UTF-8')) <= ($to = mb_ord($chars[$i + 3], 'UTF-8'))) {
+                $class .= \sprintf('\x{%X}-\x{%X}', $from, $to);
+                $i += 3;
+            } elseif ('.' !== $chars[$i] || '.' !== ($chars[$i + 1] ?? '')) {
+                $class .= preg_quote($chars[$i]);
+            }
+        }
+
+        return $class;
+    }
+
     private function pad(int $len, self $pad, int $type): static
     {
         $sLen = $this->length();
@@ -594,7 +641,9 @@ abstract class AbstractUnicodeString extends AbstractString
             if ($joined) {
                 $joined = false;
 
-                continue;
+                if ("\x7F" < $c[0] && preg_match(self::EMOJI_REGEX, $c)) {
+                    continue;
+                }
             }
 
             $codePoint = mb_ord($c, 'UTF-8');

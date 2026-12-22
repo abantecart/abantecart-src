@@ -827,7 +827,10 @@ final class Mbstring
     public static function mb_strwidth($s, $encoding = null)
     {
         $encoding = self::getEncoding($encoding);
-        $wideChars = '/[\x{1100}-\x{115F}\x{2329}\x{232A}\x{2E80}-\x{303E}\x{3040}-\x{A4CF}\x{AC00}-\x{D7A3}\x{F900}-\x{FAFF}\x{FE10}-\x{FE19}\x{FE30}-\x{FE6F}\x{FF00}-\x{FF60}\x{FFE0}-\x{FFE6}\x{20000}-\x{2FFFD}\x{30000}-\x{3FFFD}]/u';
+        static $wideChars = null;
+        if (null === $wideChars) {
+            $wideChars = self::getData('eastAsianWidthRegexp');
+        }
 
         if ('UTF-8' !== $encoding) {
             $s = self::iconv($encoding, 'UTF-8', $s);
@@ -971,6 +974,12 @@ final class Mbstring
             return false;
         }
 
+        $paddingRequired = $length - self::mb_strlen($string, $encoding);
+
+        if ($paddingRequired < 1) {
+            return $string;
+        }
+
         if (0 >= $padStringLength = self::mb_strlen($pad_string, $encoding)) {
             if (\PHP_VERSION_ID < 80000) {
                 trigger_error('mb_str_pad(): Argument #3 ($pad_string) must be a non-empty string', \E_USER_WARNING);
@@ -978,7 +987,7 @@ final class Mbstring
                 return false;
             }
 
-            throw new \ValueError('mb_str_pad(): Argument #3 ($pad_string) must be a non-empty string');
+            throw new \ValueError(\PHP_VERSION_ID >= 80400 ? 'mb_str_pad(): Argument #3 ($pad_string) must not be empty' : 'mb_str_pad(): Argument #3 ($pad_string) must be a non-empty string');
         }
 
         if (!\in_array($pad_type, [\STR_PAD_RIGHT, \STR_PAD_LEFT, \STR_PAD_BOTH], true)) {
@@ -989,12 +998,6 @@ final class Mbstring
             }
 
             throw new \ValueError('mb_str_pad(): Argument #4 ($pad_type) must be STR_PAD_LEFT, STR_PAD_RIGHT, or STR_PAD_BOTH');
-        }
-
-        $paddingRequired = $length - self::mb_strlen($string, $encoding);
-
-        if ($paddingRequired < 1) {
-            return $string;
         }
 
         switch ($pad_type) {
@@ -1374,7 +1377,12 @@ final class Mbstring
 
     private static function title_case(array $s)
     {
-        return self::mb_convert_case($s[1], \MB_CASE_UPPER, 'UTF-8').self::mb_convert_case($s[2], \MB_CASE_LOWER, 'UTF-8');
+        static $titleCase = null;
+        if (null === $titleCase) {
+            $titleCase = self::getData('titleCase');
+        }
+
+        return ($titleCase[$s[1]] ?? self::mb_convert_case($s[1], \MB_CASE_UPPER, 'UTF-8')).self::mb_convert_case($s[2], \MB_CASE_LOWER, 'UTF-8');
     }
 
     private static function getData($file)
@@ -1412,6 +1420,10 @@ final class Mbstring
 
         if ('UTF-16' === $encoding) {
             return 'UTF-16BE';
+        }
+
+        if ('UCS-2' === $encoding) {
+            return 'UCS-2BE';
         }
 
         return $encoding;

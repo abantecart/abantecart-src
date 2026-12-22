@@ -37,6 +37,11 @@ class Intervals
     private static $intervalsCache = array();
 
     /**
+     * @phpstan-var array<string, ConstraintInterface>
+     */
+    private static $compactedCache = array();
+
+    /**
      * @phpstan-var array<string, int>
      */
     private static $opSortOrder = array(
@@ -54,6 +59,7 @@ class Intervals
     public static function clear()
     {
         self::$intervalsCache = array();
+        self::$compactedCache = array();
     }
 
     /**
@@ -107,18 +113,18 @@ class Intervals
     }
 
     /**
-     * Checks whether $a and $b have any intersection, equivalent to $a->matches($b)
+     * Checks whether $a and $b have any intersection
      *
      * @return bool
      */
     public static function haveIntersections(ConstraintInterface $a, ConstraintInterface $b)
     {
-        if ($a instanceof MatchAllConstraint || $b instanceof MatchAllConstraint) {
-            return true;
-        }
-
         if ($a instanceof MatchNoneConstraint || $b instanceof MatchNoneConstraint) {
             return false;
+        }
+
+        if ($a instanceof MatchAllConstraint || $b instanceof MatchAllConstraint) {
+            return true;
         }
 
         $intersectionIntervals = self::generateIntervals(new MultiConstraint(array($a, $b), true), true);
@@ -142,6 +148,19 @@ class Intervals
             return $constraint;
         }
 
+        $key = (string) $constraint;
+        if (!isset(self::$compactedCache[$key])) {
+            self::$compactedCache[$key] = self::doCompactConstraint($constraint);
+        }
+
+        return self::$compactedCache[$key];
+    }
+
+    /**
+     * @return ConstraintInterface
+     */
+    private static function doCompactConstraint(MultiConstraint $constraint)
+    {
         $intervals = self::generateIntervals($constraint);
         $constraints = array();
         $hasNumericMatchAll = false;
@@ -388,7 +407,8 @@ class Intervals
             }
         }
 
-        $branches['names'] = array_unique($branches['names']);
+        // reindex, as the array functions above keep the keys and isSubsetOf compares the names by index
+        $branches['names'] = array_values(array_unique($branches['names']));
 
         if (\count($numericGroups) === 1) {
             return array('numeric' => $numericGroups[0], 'branches' => $branches);
