@@ -26,6 +26,7 @@ use net\authorize\api\contract\v1\CreateTransactionResponse;
 use net\authorize\api\contract\v1\CustomerAddressType;
 use net\authorize\api\contract\v1\CustomerDataType;
 use net\authorize\api\contract\v1\CustomerProfilePaymentType;
+use net\authorize\api\contract\v1\ExtendedAmountType;
 use net\authorize\api\contract\v1\MerchantAuthenticationType;
 use net\authorize\api\contract\v1\OpaqueDataType;
 use net\authorize\api\contract\v1\OrderType;
@@ -151,6 +152,8 @@ class ModelExtensionDefaultAuthorizeNet extends Model
             ];
         }
 
+        $payload['order_totals'] = $paymentData['order_totals'] ?? $oMdl->getOrderTotals($orderId);
+
         $payload['metadata'] = [];
         $payload['metadata']['order_id'] = $orderId;
         if ($payload['customer_id']) {
@@ -184,7 +187,14 @@ class ModelExtensionDefaultAuthorizeNet extends Model
         // Create order information
         $order = new OrderType();
         $order->setInvoiceNumber($paymentData['invoice_number'] ?: $paymentData['order_id']);
-        $order->setDescription($paymentData['description']);
+        $orderTotals = (array)($paymentData['order_totals'] ?? []);
+        $order->setDescription(
+            $this->buildOrderDescription((string)$paymentData['description'], $orderTotals)
+        );
+        $discount = $this->getDiscountAmount($orderTotals);
+        if ($discount > 0) {
+            $order->setDiscountAmount($discount);
+        }
         // Set the customer's Bill To address
         $customerAddress = new CustomerAddressType();
         $customerAddress->setFirstName($paymentData['first_name']);
@@ -222,6 +232,14 @@ class ModelExtensionDefaultAuthorizeNet extends Model
         $transactionRequestType->setTransactionType($transactionType);
         $transactionRequestType->setAmount($amount);
         $transactionRequestType->setOrder($order);
+        $tax = $this->buildExtendedAmount($orderTotals, 'tax', $amount);
+        if ($tax) {
+            $transactionRequestType->setTax($tax);
+        }
+        $shipping = $this->buildExtendedAmount($orderTotals, 'shipping', $amount);
+        if ($shipping) {
+            $transactionRequestType->setShipping($shipping);
+        }
         $transactionRequestType->setPayment($paymentOne);
         $transactionRequestType->setBillTo($customerAddress);
         $transactionRequestType->setShipTo($shippingAddress);
@@ -301,6 +319,91 @@ class ModelExtensionDefaultAuthorizeNet extends Model
         }
 
         return ['error' => 'Error: Method '.__METHOD__.' result. No response returned.'];
+    }
+
+    /**
+     * Adds the order totals breakdown to the transaction description.
+     * Tax, shipping and discount are also sent in the dedicated API fields, but fees and balance do not have them,
+     * so description is the only place where all totals can be shown.
+     *
+     * @param string $description
+     * @param array $orderTotals - rows of the order_totals table
+     *
+     * @return string - max 255 chars (API limit)
+     */
+    protected function buildOrderDescription(string $description, array $orderTotals): string
+    {
+        $parts = [];
+        foreach ($orderTotals as $row) {
+            $parts[] = mb_substr($this->cleanTotalTitle($row['title']), 0, 40)
+                .': '.number_format((float)$row['value'], 2, '.', '');
+        }
+        if ($parts) {
+            $description .= ' | '.implode('; ', $parts);
+        }
+        return mb_substr($description, 0, 255);
+    }
+
+    /**
+     * Sums discounts of the order (coupons and promotions)
+     *
+     * @param array $orderTotals - rows of the order_totals table
+     *
+     * @return float - positive value of discount
+     */
+    protected function getDiscountAmount(array $orderTotals): float
+    {
+        $sum = 0.0;
+        foreach ($orderTotals as $row) {
+            if (in_array($row['type'], ['discount', 'promotion'])) {
+                // discounts are stored as negative values
+                $sum -= (float)$row['value'];
+            }
+        }
+        return round($sum, 2);
+    }
+
+    /**
+     * Sums order totals of the given type (there can be a few taxes in the order)
+     *
+     * @param array $orderTotals - rows of the order_totals table
+     * @param string $type - tax or shipping
+     * @param float $maxAmount - transaction amount
+     *
+     * @return ExtendedAmountType|null
+     */
+    protected function buildExtendedAmount(array $orderTotals, string $type, float $maxAmount): ?ExtendedAmountType
+    {
+        $sum = 0.0;
+        $titles = [];
+        foreach ($orderTotals as $row) {
+            if ($row['type'] == $type) {
+                $sum += (float)$row['value'];
+                $titles[] = $this->cleanTotalTitle($row['title']);
+            }
+        }
+        $sum = round($sum, 2);
+        // API does not accept negative values. Part of the order can be paid by balance,
+        // do not send value greater than the transaction amount
+        if (!$titles || $sum < 0 || $sum > $maxAmount) {
+            return null;
+        }
+
+        $output = new ExtendedAmountType();
+        $output->setAmount($sum);
+        $output->setName(ucfirst($type));
+        $output->setDescription(mb_substr(implode(', ', $titles), 0, 255));
+        return $output;
+    }
+
+    /**
+     * @param string|null $title
+     *
+     * @return string
+     */
+    protected function cleanTotalTitle(?string $title): string
+    {
+        return rtrim(trim(strip_tags(html_entity_decode((string)$title, ENT_QUOTES, 'UTF-8'))), ': ');
     }
 
     /**
