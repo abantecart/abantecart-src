@@ -296,6 +296,10 @@ class ControllerResponsesCheckoutPay extends AController
                 $address_id = (int)$this->request->get['shipping_address_id']
                     ?: $this->fc_session['shipping_address_id']
                         ?: $this->customer->getAddressId();
+                //remove shipping methods if address changed (for getting new rates from API)
+                if((int)$this->request->get['shipping_address_id']){
+                    unset($this->fc_session['shipping_methods']);
+                }
 
                 foreach ($this->data['all_addresses'] as $adr) {
                     if ($adr['address_id'] == $address_id) {
@@ -1704,7 +1708,7 @@ class ControllerResponsesCheckoutPay extends AController
 
         $selected = $selected ?? $this->request->get_or_post('shipping_method');
 
-        $shipMethods = $selected_shipping = [];
+        $selected_shipping = [];
         if ($selected) {
             $selected_shipping = explode('.', $selected);
         }
