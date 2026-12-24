@@ -1,10 +1,11 @@
-<?php /*
+<?php 
+/*
  *   $Id$
  *
  *   AbanteCart, Ideal OpenSource Ecommerce Solution
  *   http://www.AbanteCart.com
  *
- *   Copyright © 2011-2025 Belavier Commerce LLC
+ *   Copyright © 2011-2026 Belavier Commerce LLC
  *
  *   This source file is subject to Open Software License (OSL 3.0)
  *   License details are bundled with this package in the file LICENSE.txt.
@@ -45,18 +46,19 @@ class AAttribute
     ];
 
     /**
-     * @param string $attribute_type
-     * @param int $language_id
+     * @param string $attributeType
+     * @param int $languageId
+     *
      * @throws AException
      */
-    public function __construct($attribute_type = '', $language_id = 0)
+    public function __construct($attributeType = '', $languageId = 0)
     {
         $this->registry = Registry::getInstance();
         $this->errors = [];
-        $this->loadAttributeTypes($language_id);
+        $this->loadAttributeTypes($languageId);
         //Preload the data with attributes for given $attribute type
-        if ($attribute_type) {
-            $this->loadAttributes($this->getAttributeTypeID($attribute_type), $language_id);
+        if ($attributeType) {
+            $this->loadAttributes($this->getAttributeTypeID($attributeType), $languageId);
         }
     }
 
@@ -81,87 +83,81 @@ class AAttribute
     }
 
     /**
-     * @param int $language_id
+     * @param int $languageId
      *
-     * @return bool
+     * @return void
      * @throws AException
      */
-    private function loadAttributeTypes($language_id = 0)
+    private function loadAttributeTypes($languageId = 0): void
     {
         //Load attribute types from DB or cache.
-        if (!$language_id) {
-            $language_id = (int)$this->config->get('storefront_language_id');
+        if (!$languageId) {
+            $languageId = (int)$this->config->get('storefront_language_id');
         }
-        $store_id = (int)$this->config->get('config_store_id');
-        $cache_key = 'attribute.types.store_' . $store_id . '_lang_' . (int)$language_id;
-        $attribute_types = $this->cache->pull($cache_key);
-        if ($attribute_types !== false) {
-            $this->attribute_types = $attribute_types;
-            return false;
+        $storeId = (int)$this->config->get('config_store_id');
+        $cacheKey = 'attribute.types.store_' . $storeId . '_lang_' . (int)$languageId;
+        $attributeTypes = $this->cache->pull($cacheKey);
+        if ($attributeTypes !== false) {
+            $this->attribute_types = $attributeTypes;
+            return;
         }
         $query = $this->db->query(
             "SELECT at.*, gatd.type_name
             FROM " . $this->db->table("global_attributes_types") . " at
             LEFT JOIN " . $this->db->table("global_attributes_type_descriptions") . " gatd
                 ON (gatd.attribute_type_id = at.attribute_type_id 
-                    AND gatd.language_id = " . (int)$language_id . ")
+                    AND gatd.language_id = " . (int)$languageId . ")
             WHERE at.status = 1 order by at.sort_order"
         );
         if (!$query->num_rows) {
-            return false;
+            return;
         }
 
-        $this->cache->push($cache_key, $query->rows);
+        $this->cache->push($cacheKey, $query->rows);
 
         $this->attribute_types = $query->rows;
-        return true;
     }
 
     /**
      * load all the attributes for specified type
      *
-     * @param     $attribute_type_id
-     * @param int $language_id
+     * @param int $attributeTypeId
+     * @param int $languageId
      *
-     * @return bool
+     * @return void
      * @throws AException
      */
-    private function loadAttributes($attribute_type_id, $language_id = 0)
+    private function loadAttributes($attributeTypeId, $languageId = 0): void
     {
         //Load attributes from DB or cache. If load from DB, cache.
         // group attribute and sort by attribute_group_id (if any) and sort by attribute inside the group.
         $this->attributes = [];
-        if (!$language_id) {
-            $language_id = $this->config->get('storefront_language_id');
+        if (!$languageId) {
+            $languageId = $this->config->get('storefront_language_id');
         }
         $store_id = (int)$this->config->get('config_store_id');
 
-        $cache_key = 'attributes.' . $attribute_type_id;
+        $cache_key = 'attributes.' . $attributeTypeId;
         $cache_key = preg_replace('/[^a-zA-Z0-9.]/', '', $cache_key)
-            . '.store_' . $store_id
-            . '_lang_' . (int)$language_id;
+            . '.store_' . $store_id . '_lang_' . (int)$languageId;
         $attributes = $this->cache->pull($cache_key);
         if ($attributes !== false) {
             $this->attributes = $attributes;
-            return false;
+            return;
         }
 
         $query = $this->db->query(
-            " SELECT ga.*, gad.name
+            "SELECT ga.*, gad.name
             FROM " . $this->db->table("global_attributes") . " ga
             LEFT JOIN " . $this->db->table("global_attributes_descriptions") . " gad
                 ON ( ga.attribute_id = gad.attribute_id 
-                    AND gad.language_id = '" . (int)$language_id . "' )
-            WHERE ga.attribute_type_id = '" . $this->db->escape($attribute_type_id) . "' 
+                    AND gad.language_id = '" . (int)$languageId . "' )
+            WHERE ga.attribute_type_id = '" . $this->db->escape($attributeTypeId) . "' 
                 AND ga.status = 1
             ORDER BY ga.sort_order"
         );
-        foreach ($query->rows as $row) {
-            $this->attributes[$row['attribute_id']] = $row;
-        }
-
+        $this->attributes = array_column($query->rows, null, 'attribute_id');
         $this->cache->push($cache_key, $this->attributes);
-        return true;
     }
 
     /**
@@ -175,17 +171,16 @@ class AAttribute
     /**
      * Get details about given group for attributes
      *
-     * @param     $group_id
-     * @param int $language_id
+     * @param int $groupId
+     * @param int $languageId
      *
      * @return array
      * @throws AException
      */
-    public function getActiveAttributeGroup($group_id, $language_id = 0)
+    public function getActiveAttributeGroup($groupId, $languageId = 0)
     {
-
-        if (!$language_id) {
-            $language_id = $this->config->get('storefront_language_id');
+        if (!$languageId) {
+            $languageId = $this->config->get('storefront_language_id');
         }
 
         $query = $this->db->query(
@@ -193,17 +188,13 @@ class AAttribute
             FROM " . $this->db->table("global_attributes_groups") . " gag
             LEFT JOIN " . $this->db->table("global_attributes_groups_descriptions") . " gagd
                 ON ( gag.attribute_group_id = gagd.attribute_group_id 
-                    AND gagd.language_id = '" . (int)$language_id . "' )
-            WHERE gag.attribute_group_id = '" . $this->db->escape($group_id) . "' 
+                    AND gagd.language_id = '" . (int)$languageId . "' )
+            WHERE gag.attribute_group_id = '" . $this->db->escape($groupId) . "' 
                 AND gag.status = 1
             ORDER BY gag.sort_order"
         );
 
-        if ($query->num_rows) {
-            return $query->row;
-        } else {
-            return [];
-        }
+        return $query->row;
     }
 
     /**
@@ -234,9 +225,9 @@ class AAttribute
      */
     public function getAttributeTypeID($type)
     {
-        foreach ($this->attribute_types as $attribute_type) {
-            if ($attribute_type['type_key'] == $type) {
-                return $attribute_type['attribute_type_id'];
+        foreach ($this->attribute_types as $attributeType) {
+            if ($attributeType['type_key'] == $type) {
+                return $attributeType['attribute_type_id'];
             }
         }
         return null;
@@ -250,24 +241,24 @@ class AAttribute
      */
     public function getAttributeTypeInfo($type)
     {
-        foreach ($this->attribute_types as $attribute_type) {
-            if ($attribute_type['type_key'] == $type) {
-                return $attribute_type;
+        foreach ($this->attribute_types as $attributeType) {
+            if ($attributeType['type_key'] == $type) {
+                return $attributeType;
             }
         }
         return [];
     }
 
     /**
-     * @param int $type_id
+     * @param int $typeId
      *
      * @return array
      * Get attribute type data based on attribute type id
      */
-    public function getAttributeTypeInfoById($type_id)
+    public function getAttributeTypeInfoById($typeId)
     {
         foreach ($this->attribute_types as $attribute_type) {
-            if ($attribute_type['attribute_type_id'] == $type_id) {
+            if ($attribute_type['attribute_type_id'] == $typeId) {
                 return $attribute_type;
             }
         }
@@ -275,42 +266,42 @@ class AAttribute
     }
 
     /**
-     * @param  $attribute_id
+     * @param  int $attributeId
      * Returns total count of children for the attribute. No children - return 0
      *
      * @return int
      * @throws AException
      */
-    public function totalChildren($attribute_id)
+    public function totalChildren($attributeId)
     {
         $sql = "SELECT count(*) as total_count
                 FROM " . $this->db->table('global_attributes') . "
-                WHERE attribute_parent_id = '" . (int)$attribute_id . "'";
-        $attribute_data = $this->db->query($sql);
-        return (int)$attribute_data->rows[0]['total_count'];
+                WHERE attribute_parent_id = '" . (int)$attributeId . "'";
+        $attributeData = $this->db->query($sql);
+        return (int)$attributeData->row['total_count'];
     }
 
     /**
      * load all the attributes for specified type
      *
-     * @param     $attribute_type
-     * @param int $language_id - Language id. default 0 (english)
-     * @param int $attribute_parent_id - Parent attribute ID if any. Default 0 (parent)
+     * @param string $attributeType
+     * @param int $languageId - Language id. default 0 (english)
+     * @param int $attributeParentId - Parent attribute ID if any. Default 0 (parent)
      *
      * @return array
      * @throws AException
      */
-    public function getAttributesByType($attribute_type, $language_id = 0, $attribute_parent_id = 0)
+    public function getAttributesByType($attributeType, $languageId = 0, $attributeParentId = 0)
     {
         if (empty($this->attributes)) {
-            $this->loadAttributes($this->getAttributeTypeID($attribute_type), $language_id);
+            $this->loadAttributes($this->getAttributeTypeID($attributeType), $languageId);
         }
-        if ($attribute_parent_id == 0) {
+        if ($attributeParentId == 0) {
             return $this->attributes;
         } else {
             $children = [];
             foreach ($this->attributes as $attribute) {
-                if ($attribute['attribute_parent_id'] == $attribute_parent_id) {
+                if ($attribute['attribute_parent_id'] == $attributeParentId) {
                     $children[] = $attribute;
                 }
             }
@@ -321,38 +312,38 @@ class AAttribute
     /**
      * get attribute connected to option
      *
-     * @param $option_id
+     * @param int $optionId
      *
      * @return null
      * @throws AException
      */
-    public function getAttributeByProductOptionId($option_id)
+    public function getAttributeByProductOptionId($optionId)
     {
         $sql = "SELECT attribute_id
                 FROM " . $this->db->table("product_options") . "
-                WHERE product_option_id = '" . (int)$option_id . "' 
+                WHERE product_option_id = '" . (int)$optionId . "' 
                     AND attribute_id != 0";
-        $attribute_id = $this->db->query($sql);
-        if ($attribute_id->num_rows) {
-            return $this->getAttribute((int)$attribute_id->row['attribute_id']);
+        $attributeId = (int)$this->db->query($sql)->row['attribute_id'];
+        if ($attributeId) {
+            return $this->getAttribute($attributeId);
         } else {
             return null;
         }
     }
 
     /**
-     * @param $attribute_id - load attribute with id=$attribute_id
+     * @param $attributeId - load attribute with id=$attribute_id
      *
      * @return array
      */
-    public function getAttribute($attribute_id)
+    public function getAttribute($attributeId)
     {
         if (empty($this->attributes)) {
             return [];
         }
 
         foreach ($this->attributes as $attribute) {
-            if ($attribute['attribute_id'] == $attribute_id) {
+            if ($attribute['attribute_id'] == $attributeId) {
                 if (has_value($attribute['settings'])) {
                     $attribute['settings'] = unserialize($attribute['settings']);
                 }
@@ -363,24 +354,24 @@ class AAttribute
     }
 
     /**
-     * @param     $attribute_id - load all the attribute values and descriptions for specified attribute id
-     * @param int $language_id - Language id. default 0 (english)
+     * @param     $attributeId - load all the attribute values and descriptions for specified attribute id
+     * @param int $languageId - Language id. default 0 (english)
      *
      * @return array
      * @throws AException
      */
-    public function getAttributeValues($attribute_id, $language_id = 0)
+    public function getAttributeValues($attributeId, $languageId = 0)
     {
-        if (!(int)$language_id) {
-            $language_id = $this->language->getLanguageID();
+        if (!(int)$languageId) {
+            $languageId = $this->language->getLanguageID();
         }
-        $store_id = (int)$this->config->get('config_store_id');
+        $storeId = (int)$this->config->get('config_store_id');
         //get attribute values
-        $cache_key = 'attribute.values.' . $attribute_id;
-        $cache_key = preg_replace('/[^a-zA-Z0-9.]/', '', $cache_key)
-            . '.store_' . $store_id
-            . '_lang_' . $language_id;
-        $attributeValues = $this->cache->pull($cache_key);
+        $cacheKey = 'attribute.values.' . $attributeId;
+        $cacheKey = preg_replace('/[^a-zA-Z0-9.]/', '', $cacheKey)
+            . '.store_' . $storeId
+            . '_lang_' . $languageId;
+        $attributeValues = $this->cache->pull($cacheKey);
         if ($attributeValues !== false) {
             return $attributeValues;
         }
@@ -390,12 +381,12 @@ class AAttribute
             FROM " . $this->db->table("global_attributes_values") . " gav
             LEFT JOIN " . $this->db->table("global_attributes_value_descriptions") . " gavd
                 ON ( gav.attribute_value_id = gavd.attribute_value_id 
-                    AND gavd.language_id = '" . (int)$language_id . "' )
-            WHERE gav.attribute_id = '" . $this->db->escape($attribute_id) . "'
+                    AND gavd.language_id = '" . (int)$languageId . "' )
+            WHERE gav.attribute_id = '" . $this->db->escape($attributeId) . "'
             order by gav.sort_order"
         );
         $attributeValues = $query->rows;
-        $this->cache->push($cache_key, $attributeValues);
+        $this->cache->push($cacheKey, $attributeValues);
         return $attributeValues;
     }
 
@@ -407,47 +398,48 @@ class AAttribute
      * @return array - array with error text for each of invalid field data
      * @throws AException
      */
-    public function validateAttributeData($data = [])
+    public function validateAttributeData(?array $data = [])
     {
+        $data = $data ?? [];
         $errors = [];
         $this->load->language('catalog/attribute'); // load language for file upload text errors
-        foreach ($this->attributes as $attribute_info) {
+        foreach ($this->attributes as $attributeData) {
             // for multi-value required fields
-            if (in_array($attribute_info['element_type'], HtmlElementFactory::getMultivalueElements())
-                && !sizeof((array)$data[$attribute_info['attribute_id']])
-                && $attribute_info['required'] == '1'
+            if (in_array($attributeData['element_type'], HtmlElementFactory::getMultivalueElements())
+                && !sizeof((array)$data[$attributeData['attribute_id']])
+                && $attributeData['required'] == '1'
             ) {
-                $errors[$attribute_info['attribute_id']] = $this->language->get('entry_required')
+                $errors[$attributeData['attribute_id']] = $this->language->get('entry_required')
                     . ' '
-                    . $attribute_info['name'];
+                    . $attributeData['name'];
             }
             // for required string values
-            if ($attribute_info['required'] == '1' && !in_array($attribute_info['element_type'], ['K', 'U'])) {
-                if (!is_array($data[$attribute_info['attribute_id']])) {
-                    $data[$attribute_info['attribute_id']] = trim($data[$attribute_info['attribute_id']]);
-                    if ($data[$attribute_info['attribute_id']] == '') {    //if empty string!
-                        $errors[$attribute_info['attribute_id']] = $this->language->get('entry_required')
+            if ($attributeData['required'] == '1' && !in_array($attributeData['element_type'], ['K', 'U'])) {
+                if (!is_array($data[$attributeData['attribute_id']])) {
+                    $data[$attributeData['attribute_id']] = trim($data[$attributeData['attribute_id']]);
+                    if ($data[$attributeData['attribute_id']] == '') {    //if empty string!
+                        $errors[$attributeData['attribute_id']] = $this->language->get('entry_required')
                             . ' '
-                            . $attribute_info['name'];
+                            . $attributeData['name'];
                     }
                 } else {
-                    if (!$data[$attribute_info['attribute_id']]) {    // if empty array
-                        $errors[$attribute_info['attribute_id']] = $this->language->get('entry_required')
+                    if (!$data[$attributeData['attribute_id']]) {    // if empty array
+                        $errors[$attributeData['attribute_id']] = $this->language->get('entry_required')
                             . ' '
-                            . $attribute_info['name'];
+                            . $attributeData['name'];
                     }
                 }
             }
             // check by regexp
-            if (has_value($attribute_info['regexp_pattern'])) {
-                if (!is_array($data[$attribute_info['attribute_id']])) { //for string value
-                    if (!preg_match($attribute_info['regexp_pattern'], $data[$attribute_info['attribute_id']])) {
-                        $errors[$attribute_info['attribute_id']] .= ' ' . $attribute_info['error_text'];
+            if (has_value($attributeData['regexp_pattern'])) {
+                if (!is_array($data[$attributeData['attribute_id']])) { //for string value
+                    if (!preg_match($attributeData['regexp_pattern'], $data[$attributeData['attribute_id']])) {
+                        $errors[$attributeData['attribute_id']] .= ' ' . $attributeData['error_text'];
                     }
                 } else { // for array's values
-                    foreach ($data[$attribute_info['attribute_id']] as $dd) {
-                        if (!preg_match($attribute_info['regexp_pattern'], $dd)) {
-                            $errors[$attribute_info['attribute_id']] .= ' ' . $attribute_info['error_text'];
+                    foreach ($data[$attributeData['attribute_id']] as $dd) {
+                        if (!preg_match($attributeData['regexp_pattern'], $dd)) {
+                            $errors[$attributeData['attribute_id']] .= ' ' . $attributeData['error_text'];
                             break;
                         }
                     }
@@ -455,35 +447,35 @@ class AAttribute
             }
 
             //for captcha
-            if ($attribute_info['element_type'] == 'K'
+            if ($attributeData['element_type'] == 'K'
                 && (!isset($this->session->data['captcha'])
-                    || $this->session->data['captcha'] != $data[$attribute_info['attribute_id']])
+                    || $this->session->data['captcha'] != $data[$attributeData['attribute_id']])
             ) {
-                $errors[$attribute_info['attribute_id']] = $this->language->get('error_captcha');
+                $errors[$attributeData['attribute_id']] = $this->language->get('error_captcha');
             }
             // for file
-            if ($attribute_info['element_type'] == 'U'
-                && ($this->request->files[$attribute_info['attribute_id']]['tmp_name']
-                    || $attribute_info['required'] == '1')
+            if ($attributeData['element_type'] == 'U'
+                && ($this->request->files[$attributeData['attribute_id']]['tmp_name']
+                    || $attributeData['required'] == '1')
             ) {
                 $fm = new AFile();
-                $file_path_info = $fm->getUploadFilePath(
+                $filePathInfo = $fm->getUploadFilePath(
                     $data['settings']['directory'],
-                    $this->request->files[$attribute_info['attribute_id']]['name']
+                    $this->request->files[$attributeData['attribute_id']]['name']
                 );
                 $file_data = [
-                    'name'     => $file_path_info['name'],
-                    'path'     => $file_path_info['path'],
-                    'type'     => $this->request->files[$attribute_info['attribute_id']]['type'],
-                    'tmp_name' => $this->request->files[$attribute_info['attribute_id']]['tmp_name'],
-                    'error'    => $this->request->files[$attribute_info['attribute_id']]['error'],
-                    'size'     => $this->request->files[$attribute_info['attribute_id']]['size'],
+                    'name'     => $filePathInfo['name'],
+                    'path'     => $filePathInfo['path'],
+                    'type'     => $this->request->files[$attributeData['attribute_id']]['type'],
+                    'tmp_name' => $this->request->files[$attributeData['attribute_id']]['tmp_name'],
+                    'error'    => $this->request->files[$attributeData['attribute_id']]['error'],
+                    'size'     => $this->request->files[$attributeData['attribute_id']]['size'],
                 ];
 
-                $file_errors = $fm->validateFileOption($attribute_info['settings'], $file_data);
+                $file_errors = $fm->validateFileOption($attributeData['settings'], $file_data);
 
                 if ($file_errors) {
-                    $errors[$attribute_info['attribute_id']] .= implode(' ', $file_errors);
+                    $errors[$attributeData['attribute_id']] .= implode(' ', $file_errors);
                 }
             }
         }

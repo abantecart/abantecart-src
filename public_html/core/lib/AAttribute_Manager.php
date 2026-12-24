@@ -5,7 +5,7 @@
  *   AbanteCart, Ideal OpenSource Ecommerce Solution
  *   http://www.AbanteCart.com
  *
- *   Copyright © 2011-2025 Belavier Commerce LLC
+ *   Copyright © 2011-2026 Belavier Commerce LLC
  *
  *   This source file is subject to Open Software License (OSL 3.0)
  *   License details are bundled with this package in the file LICENSE.txt.
@@ -17,6 +17,7 @@
  *    versions in the future. If you wish to customize AbanteCart for your
  *    needs, please refer to http://www.AbanteCart.com for more information.
  */
+
 /** @noinspection SqlResolve */
 if (!defined('DIR_CORE') || !class_exists('AAttribute')) {
     header('Location: static_pages/');
@@ -36,9 +37,9 @@ class AAttribute_Manager extends AAttribute
     public static $allowedProductOptionFieldTypes = ['I', 'T', 'S', 'M', 'R', 'C', 'G', 'H', 'U', 'B', 'D'];
     public static $allowedDownloadAttributeFieldTypes = ['I', 'T', 'S', 'M', 'R', 'C'];
 
-    public function __construct($attribute_type = '', $language_id = 0)
+    public function __construct($attributeType = '', $languageId = 0)
     {
-        parent::__construct($attribute_type, $language_id);
+        parent::__construct($attributeType, $languageId);
         if (!IS_ADMIN) { // forbid for non-admin calls
             throw new AException (AC_ERR_LOAD, 'Error: permission denied to access class AAttribute_Manager');
         }
@@ -50,28 +51,27 @@ class AAttribute_Manager extends AAttribute
     }
 
     /**
-     * @param int $attribute_id
+     * @param int $attributeId
      *
      * @throws AException
      */
-    public function deleteAttribute($attribute_id)
+    public function deleteAttribute($attributeId)
     {
-
         $this->db->query(
             "DELETE FROM " . $this->db->table("global_attributes_descriptions") . "
-            WHERE attribute_id = '" . (int)$attribute_id . "' "
+            WHERE attribute_id = '" . (int) $attributeId . "' "
         );
         $this->db->query(
             "DELETE FROM " . $this->db->table("global_attributes_value_descriptions") . " 
-            WHERE attribute_id = '" . (int)$attribute_id . "' "
+            WHERE attribute_id = '" . (int) $attributeId . "' "
         );
         $this->db->query(
             "DELETE FROM " . $this->db->table("global_attributes_values") . " 
-            WHERE attribute_id = '" . (int)$attribute_id . "' "
+            WHERE attribute_id = '" . (int) $attributeId . "' "
         );
         $this->db->query(
             "DELETE FROM " . $this->db->table("global_attributes") . "
-            WHERE attribute_id = '" . (int)$attribute_id . "' "
+            WHERE attribute_id = '" . (int) $attributeId . "' "
         );
 
         $this->clearCache();
@@ -83,30 +83,31 @@ class AAttribute_Manager extends AAttribute
      * @return bool|int
      * @throws AException
      */
-    public function addAttribute($data)
+    public function addAttribute(array $data)
     {
         if (!$data['name']) {
             return false;
         }
-        $language_id = (int)$data['language_id'] ?: $this->language->getContentLanguageID();
+        $language_id = (int) $data['language_id'] ? : $this->language->getContentLanguageID();
 
         $this->db->query(
             "INSERT INTO " . $this->db->table("global_attributes") . "
-                SET attribute_type_id = " . (int)$data['attribute_type_id'] . ",
+                SET attribute_type_id = " . (int) $data['attribute_type_id'] . ",
                     attribute_group_id = " . $this->db->intOrNull($data['attribute_group_id']) . ",
                     attribute_parent_id = " . $this->db->intOrNull($data['attribute_parent_id']) . ",
                     element_type = '" . $this->db->escape($data['element_type']) . "',
-                    sort_order = " . (int)$data['sort_order'] . ",
-                    required = " . (int)$data['required'] . ",
+                    sort_order = " . (int) $data['sort_order'] . ",
+                    required = " . (int) $data['required'] . ",
                     settings = '" . $this->db->escape(serialize($data['settings'])) . "',
-                    status = " . (int)$data['status'] . ",
-                    regexp_pattern = '" . $this->db->escape($data['regexp_pattern']) . "'");
+                    status = " . (int) $data['status'] . ",
+                    regexp_pattern = '" . $this->db->escape($data['regexp_pattern']) . "'"
+        );
 
-        $attribute_id = (int)$this->db->getLastId();
+        $attributeId = (int) $this->db->getLastId();
         // insert descriptions for used content language and translate
         $this->language->replaceDescriptions(
             'global_attributes_descriptions',
-            ['attribute_id' => $attribute_id],
+            ['attribute_id' => $attributeId],
             [
                 $language_id => [
                     'name'        => $data['name'],
@@ -117,10 +118,10 @@ class AAttribute_Manager extends AAttribute
         );
 
         if ($data['values']) {
-            foreach ((array)$data['values'] as $valueData) {
-                $attribute_value_id = (int)$this->addAttributeValue($attribute_id, $valueData);
+            foreach ((array) $data['values'] as $valueData) {
+                $attribute_value_id = (int) $this->addAttributeValue($attributeId, $valueData);
                 $this->addAttributeValueDescription(
-                    $attribute_id,
+                    $attributeId,
                     $attribute_value_id,
                     $language_id,
                     $valueData['value']
@@ -129,19 +130,19 @@ class AAttribute_Manager extends AAttribute
         }
 
         $this->clearCache();
-        return $attribute_id;
+        return $attributeId;
     }
 
     /**
-     * @param int $attribute_id
+     * @param int $attributeId
      * @param array $data
      *
      * @throws AException
      */
-    public function updateAttribute($attribute_id, $data)
+    public function updateAttribute($attributeId, array $data)
     {
         //Note: update is done per 1 language
-        $language_id = $this->language->getContentLanguageID();
+        $languageId = $this->language->getContentLanguageID();
         $fields = [
             'attribute_type_id',
             'attribute_group_id',
@@ -153,17 +154,17 @@ class AAttribute_Manager extends AAttribute
             'status',
             'regexp_pattern',
         ];
-        $elements_with_options = HtmlElementFactory::getElementsWithOptions();
-        $attribute = $this->getAttribute((int)$attribute_id, $language_id);
+        $elementsWithOptions = HtmlElementFactory::getElementsWithOptions();
+        $attribute = $this->getAttribute((int) $attributeId, $languageId);
 
         //check if we change the element type and clean options if it does not require it
         if (isset($data['element_type']) && $data['element_type'] != $attribute['element_type']) {
-            if (!in_array($data['element_type'], $elements_with_options)) {
+            if (!in_array($data['element_type'], $elementsWithOptions)) {
                 $sql = "DELETE FROM " . $this->db->table("global_attributes_value_descriptions") . "
-                        WHERE attribute_id = '" . (int)$attribute_id . "'";
+                        WHERE attribute_id = '" . (int) $attributeId . "'";
                 $this->db->query($sql);
                 $sql = "DELETE FROM " . $this->db->table("global_attributes_values") . "
-                        WHERE attribute_id = '" . (int)$attribute_id . "'";
+                        WHERE attribute_id = '" . (int) $attributeId . "'";
                 $this->db->query($sql);
             }
         }
@@ -185,7 +186,7 @@ class AAttribute_Manager extends AAttribute
         if (!empty($update)) {
             $sql = "UPDATE " . $this->db->table("global_attributes") . "
                     SET " . implode(',', $update) . "
-                    WHERE attribute_id = '" . (int)$attribute_id . "'";
+                    WHERE attribute_id = '" . (int) $attributeId . "'";
             $this->db->query($sql);
         }
 
@@ -200,14 +201,15 @@ class AAttribute_Manager extends AAttribute
             $update['placeholder'] = $data['placeholder'];
         }
 
-        $this->language->replaceDescriptions('global_attributes_descriptions',
-            ['attribute_id' => (int)$attribute_id],
-            [$language_id => $update]
+        $this->language->replaceDescriptions(
+            'global_attributes_descriptions',
+            ['attribute_id' => (int) $attributeId],
+            [$languageId => $update]
         );
 
         $insertedValues = [];
         //Update Attribute Values
-        if (!empty($data['values']) && in_array($data['element_type'], $elements_with_options)) {
+        if (!empty($data['values']) && in_array($data['element_type'], $elementsWithOptions)) {
             foreach ($data['values'] as $attrValueId => $valueData) {
                 //Check if new or update
                 if ($data['attribute_value_ids'][$attrValueId] == 'delete') {
@@ -218,43 +220,45 @@ class AAttribute_Manager extends AAttribute
                 } else {
                     if (str_starts_with($attrValueId, 'new')) {
                         // New need to create
-                        $attribute_value_id = $this->addAttributeValue($attribute_id, $valueData);
-                        $insertedValues[$attribute_value_id] = [
-                            'id'         => $attribute_value_id,
+                        $attributeValueId = $this->addAttributeValue($attributeId, $valueData);
+                        $insertedValues[$attributeValueId] = [
+                            'id'         => $attributeValueId,
                             'value'      => $valueData['value'],
                             'sort_order' => $valueData['sort_order'],
                         ];
-                        if ($attribute_value_id) {
+                        if ($attributeValueId) {
                             $this->addAttributeValueDescription(
-                                $attribute_id,
-                                $attribute_value_id,
-                                $language_id,
+                                $attributeId,
+                                $attributeValueId,
+                                $languageId,
                                 $valueData['value']
                             );
                         }
                     } elseif ($valueData) {
                         //Existing need to update
                         $this->updateAttributeValue($attrValueId, $valueData);
-                        $this->updateAttributeValueDescription($attribute_id, $attrValueId, $language_id, $valueData['value']);
+                        $this->updateAttributeValueDescription(
+                            $attributeId, $attrValueId, $languageId, $valueData['value']
+                        );
                     }
                 }
             }
         }
 
         $this->clearCache();
-        return $insertedValues ?: true;
+        return $insertedValues ? : true;
     }
 
     /**
-     * @param int $attribute_id
+     * @param int $attributeId
      * @param array $data
      *
      * @return bool|int
      * @throws AException
      */
-    public function addAttributeValue($attribute_id, $data = [])
+    public function addAttributeValue($attributeId, $data = [])
     {
-        if (!$attribute_id || !$data) {
+        if (!$attributeId || !$data) {
             return false;
         }
         $upd = [];
@@ -264,10 +268,10 @@ class AAttribute_Manager extends AAttribute
                 continue;
             }
             if ($key == 'sort_order') {
-                $value = (int)$value;
+                $value = (int) $value;
             }
             if ($key == 'price_modifier') {
-                $value = (float)$value;
+                $value = preformatFloat((string) $value, $this->language->get('decimal_point'));
             }
             if ($key == 'txt_id') {
                 $upd[] = $key . " = " . $this->db->stringOrNull($value);
@@ -277,32 +281,31 @@ class AAttribute_Manager extends AAttribute
         }
 
         $sql = "INSERT INTO " . $this->db->table("global_attributes_values") . " 
-                SET attribute_id = '" . (int)$attribute_id . "',
+                SET attribute_id = '" . (int) $attributeId . "',
                 " . implode(', ', $upd);
         $this->db->query($sql);
         return $this->db->getLastId();
-
     }
 
     /**
-     * @param int $attribute_value_id
+     * @param int $attributeValueId
      *
      * @return bool
      * @throws AException
      */
-    public function deleteAttributeValues($attribute_value_id)
+    public function deleteAttributeValues($attributeValueId)
     {
-        if (empty($attribute_value_id)) {
+        if (empty($attributeValueId)) {
             return false;
         }
         //Delete global_attributes_values that have no values left
         $sql = "DELETE FROM " . $this->db->table("global_attributes_values") . "
-                WHERE attribute_value_id = '" . (int)$attribute_value_id . "'
+                WHERE attribute_value_id = '" . (int) $attributeValueId . "'
                     AND attribute_value_id NOT IN
                         (
                             SELECT attribute_value_id 
                             FROM " . $this->db->table("global_attributes_value_descriptions") . "
-                            WHERE attribute_value_id = '" . (int)$attribute_value_id . "'
+                            WHERE attribute_value_id = '" . (int) $attributeValueId . "'
                         )";
         $this->db->query($sql);
         $this->clearCache();
@@ -310,15 +313,15 @@ class AAttribute_Manager extends AAttribute
     }
 
     /**
-     * @param int $attribute_value_id
+     * @param int $attributeValueId
      * @param array $data
      *
      * @return bool
      * @throws AException
      */
-    public function updateAttributeValue($attribute_value_id, $data = [])
+    public function updateAttributeValue($attributeValueId, $data = [])
     {
-        if (empty($attribute_value_id)) {
+        if (empty($attributeValueId)) {
             return false;
         }
 
@@ -331,7 +334,10 @@ class AAttribute_Manager extends AAttribute
                 continue;
             }
             if ($key == 'sort_order') {
-                $value = (int)$value;
+                $value = (int) $value;
+            }
+            if ($key == 'price_modifier') {
+                $value = preformatFloat((string) $value, $this->language->get('decimal_point'));
             }
             if ($key == 'txt_id') {
                 $upd[] = $key . " = " . $this->db->stringOrNull($value);
@@ -340,30 +346,31 @@ class AAttribute_Manager extends AAttribute
             }
         }
         $sql .= implode(', ', $upd)
-            . " WHERE attribute_value_id = '" . (int)$attribute_value_id . "'";
+            . " WHERE attribute_value_id = '" . (int) $attributeValueId . "'";
         $this->db->query($sql);
         $this->clearCache();
         return true;
     }
 
     /**
-     * @param int $attribute_id
-     * @param int $attribute_value_id
-     * @param int $language_id
+     * @param int $attributeId
+     * @param int $attributeValueId
+     * @param int $languageId
      * @param string $value
      *
      * @return bool
      * @throws AException
      */
-    public function addAttributeValueDescription($attribute_id, $attribute_value_id, $language_id, $value)
+    public function addAttributeValueDescription($attributeId, $attributeValueId, $languageId, $value)
     {
-        if (empty($attribute_id) || empty($attribute_value_id) || empty($language_id)) {
+        if (empty($attributeId) || empty($attributeValueId) || empty($languageId)) {
             return false;
         }
 
-        $this->language->replaceDescriptions('global_attributes_value_descriptions',
-            ['attribute_id' => (int)$attribute_id, 'attribute_value_id' => (int)$attribute_value_id],
-            [$language_id => ['value' => $value]]
+        $this->language->replaceDescriptions(
+            'global_attributes_value_descriptions',
+            ['attribute_id' => (int) $attributeId, 'attribute_value_id' => (int) $attributeValueId],
+            [$languageId => ['value' => $value]]
         );
 
         $this->clearCache();
@@ -371,65 +378,65 @@ class AAttribute_Manager extends AAttribute
     }
 
     /**
-     * @param int $attribute_id
-     * @param int $attribute_value_id
-     * @param int $language_id
+     * @param int $attributeId
+     * @param int $attributeValueId
+     * @param int $languageId
      * @param string $value
      *
      * @return bool
      * @throws AException
      */
-    public function updateAttributeValueDescription($attribute_id, $attribute_value_id, $language_id, $value)
+    public function updateAttributeValueDescription($attributeId, $attributeValueId, $languageId, $value)
     {
-        if (empty($attribute_id) || empty($attribute_value_id) || empty($language_id)) {
+        if (empty($attributeId) || empty($attributeValueId) || empty($languageId)) {
             return false;
         }
 
         //Delete and add operation
-        $this->deleteAttributeValueDescription($attribute_value_id, $language_id);
-        $this->addAttributeValueDescription($attribute_id, $attribute_value_id, $language_id, $value);
+        $this->deleteAttributeValueDescription($attributeValueId, $languageId);
+        $this->addAttributeValueDescription($attributeId, $attributeValueId, $languageId, $value);
 
         $this->clearCache();
         return true;
     }
 
     /**
-     * @param int $attribute_value_id
+     * @param int $attributeValueId
      *
      * @return bool
      * @throws AException
      */
-    public function deleteAllAttributeValueDescriptions($attribute_value_id)
+    public function deleteAllAttributeValueDescriptions($attributeValueId)
     {
-        if (empty($attribute_value_id)) {
+        if (empty($attributeValueId)) {
             return false;
         }
         $this->language->deleteDescriptions(
             'global_attributes_value_descriptions',
-            ['attribute_value_id' => (int)$attribute_value_id]
+            ['attribute_value_id' => (int) $attributeValueId]
         );
         $this->clearCache();
         return true;
     }
 
     /**
-     * @param int $attribute_value_id
-     * @param int $language_id
+     * @param int $attributeValueId
+     * @param int $languageId
      *
      * @return bool
      * @throws AException
      */
-    public function deleteAttributeValueDescription($attribute_value_id, $language_id)
+    public function deleteAttributeValueDescription($attributeValueId, $languageId)
     {
-        if (empty($attribute_value_id) || empty($language_id)) {
+        if (empty($attributeValueId) || empty($languageId)) {
             return false;
         }
 
         $this->language->deleteDescriptions(
             'global_attributes_value_descriptions',
             [
-                'attribute_value_id' => (int)$attribute_value_id,
-                'language_id'        => (int)$language_id,
+                'attribute_value_id' => (int) $attributeValueId,
+                'language_id'        => (int) $languageId,
             ]
         );
         $this->clearCache();
@@ -437,22 +444,26 @@ class AAttribute_Manager extends AAttribute
     }
 
     /**
-     * @param int $group_id
+     * @param int $groupId
      *
      * @void
      * @throws AException
      */
-    public function deleteAttributeGroup($group_id)
+    public function deleteAttributeGroup($groupId)
     {
-
-        $this->db->query("DELETE FROM " . $this->db->table("global_attributes_groups") . "
-                          WHERE attribute_group_id = '" . (int)$group_id . "' ");
-        $this->db->query("DELETE FROM " . $this->db->table("global_attributes_groups_descriptions") . "
-                           WHERE attribute_group_id = '" . (int)$group_id . "' ");
+        $this->db->query(
+            "DELETE FROM " . $this->db->table("global_attributes_groups") . "
+                          WHERE attribute_group_id = '" . (int) $groupId . "' "
+        );
+        $this->db->query(
+            "DELETE FROM " . $this->db->table("global_attributes_groups_descriptions") . "
+                           WHERE attribute_group_id = '" . (int) $groupId . "' "
+        );
         $this->db->query(
             "UPDATE " . $this->db->table("global_attributes") . "
                 SET attribute_group_id = ''
-                 WHERE attribute_group_id = '" . (int)$group_id . "' ");
+                 WHERE attribute_group_id = '" . (int) $groupId . "' "
+        );
         $this->clearCache();
     }
 
@@ -462,57 +473,56 @@ class AAttribute_Manager extends AAttribute
      * @return int
      * @throws AException
      */
-    public function addAttributeGroup($data)
+    public function addAttributeGroup(array $data)
     {
         $this->db->query(
             "INSERT INTO " . $this->db->table("global_attributes_groups") . "
-             SET sort_order = '" . (int)$data['sort_order'] . "',
-                 status = '" . (int)$data['status'] . "' "
+             SET sort_order = '" . (int) $data['sort_order'] . "',
+                 status = '" . (int) $data['status'] . "' "
         );
 
-        $group_id = $this->db->getLastId();
-        $language_id = $this->session->data['content_language_id'];
+        $groupId = $this->db->getLastId();
+        $languageId = $this->language->getContentLanguageID();
 
         $this->language->replaceDescriptions(
             'global_attributes_groups_descriptions',
-            ['attribute_group_id' => (int)$group_id],
-            [$language_id => ['name' => $data['name']]]
+            ['attribute_group_id' => (int) $groupId],
+            [$languageId => ['name' => $data['name']]]
         );
         $this->clearCache();
-        return $group_id;
+        return $groupId;
     }
 
     /**
-     * @param int $group_id
+     * @param int $groupId
      * @param array $data
      *
      * @throws AException
      */
-    public function updateAttributeGroup($group_id, $data)
+    public function updateAttributeGroup($groupId, $data)
     {
-
         $fields = ['sort_order', 'status'];
         $update = [];
         foreach ($fields as $f) {
             if (isset($data[$f])) {
-                $update[] = $f . " = '" . (int)$data[$f] . "'";
+                $update[] = $f . " = '" . (int) $data[$f] . "'";
             }
         }
         if (!empty($update)) {
             $this->db->query(
                 "UPDATE " . $this->db->table("global_attributes_groups") . "
                     SET " . implode(',', $update) . "
-                    WHERE attribute_group_id = '" . (int)$group_id . "'");
+                    WHERE attribute_group_id = '" . (int) $groupId . "'"
+            );
         }
 
         if (!empty($data['name'])) {
-            $language_id = $this->session->data['content_language_id'];
+            $languageId = $this->language->getContentLanguageID();
             $this->language->replaceDescriptions(
                 'global_attributes_groups_descriptions',
-                ['attribute_group_id' => (int)$group_id],
-                [$language_id => ['name' => $data['name']]]
+                ['attribute_group_id' => (int) $groupId],
+                [$languageId => ['name' => $data['name']]]
             );
-
         }
         $this->clearCache();
     }
@@ -520,33 +530,28 @@ class AAttribute_Manager extends AAttribute
     /**
      * Get details about a given group for attributes
      *
-     * @param int $group_id
-     * @param int $language_id
+     * @param int $groupId
+     * @param int $languageId
      *
      * @return array
      * @throws AException
      */
-    public function getAttributeGroup($group_id, $language_id = 0)
+    public function getAttributeGroup($groupId, $languageId = 0)
     {
-
-        if (!$language_id) {
-            $language_id = $this->config->get('storefront_language_id');
+        if (!$languageId) {
+            $languageId = $this->config->get('storefront_language_id');
         }
 
-        $query = $this->db->query("
+        $query = $this->db->query(
+            "
             SELECT gag.*, gagd.name
             FROM " . $this->db->table("global_attributes_groups") . " gag
             LEFT JOIN " . $this->db->table("global_attributes_groups_descriptions") . " gagd
                 ON ( gag.attribute_group_id = gagd.attribute_group_id 
-                    AND gagd.language_id = '" . (int)$language_id . "' )
-            WHERE gag.attribute_group_id = '" . (int)$group_id . "'"
+                    AND gagd.language_id = '" . (int) $languageId . "' )
+            WHERE gag.attribute_group_id = '" . (int) $groupId . "'"
         );
-
-        if ($query->num_rows) {
-            return $query->row;
-        } else {
-            return [];
-        }
+        return $query->row;
     }
 
     /**
@@ -555,9 +560,8 @@ class AAttribute_Manager extends AAttribute
      * @return array
      * @throws AException
      */
-    public function getAttributeGroups($data = [])
+    public function getAttributeGroups(?array $data = [])
     {
-
         if (!$data['language_id']) {
             $data['language_id'] = $this->config->get('storefront_language_id');
         }
@@ -566,7 +570,7 @@ class AAttribute_Manager extends AAttribute
                 FROM " . $this->db->table("global_attributes_groups") . " gag
                 LEFT JOIN " . $this->db->table("global_attributes_groups_descriptions") . " gagd
                     ON ( gag.attribute_group_id = gagd.attribute_group_id 
-                        AND gagd.language_id = '" . (int)$data['language_id'] . "' )";
+                        AND gagd.language_id = '" . (int) $data['language_id'] . "' )";
 
         $sort_data = [
             'gagd.name',
@@ -595,7 +599,7 @@ class AAttribute_Manager extends AAttribute
                 $data['limit'] = 20;
             }
 
-            $sql .= " LIMIT " . (int)$data['start'] . "," . (int)$data['limit'];
+            $sql .= " LIMIT " . (int) $data['start'] . "," . (int) $data['limit'];
         }
 
         $query = $this->db->query($sql);
@@ -609,9 +613,8 @@ class AAttribute_Manager extends AAttribute
      * @return int
      * @throws AException
      */
-    public function getTotalAttributeGroups($data = [])
+    public function getTotalAttributeGroups(?array $data = [])
     {
-
         if (!$data['language_id']) {
             $data['language_id'] = $this->config->get('storefront_language_id');
         }
@@ -620,58 +623,59 @@ class AAttribute_Manager extends AAttribute
                 FROM " . $this->db->table("global_attributes_groups") . " gag
                 LEFT JOIN " . $this->db->table("global_attributes_groups_descriptions") . " gagd
                     ON ( gag.attribute_group_id = gagd.attribute_group_id 
-                        AND gagd.language_id = '" . (int)$data['language_id'] . "' )";
+                        AND gagd.language_id = '" . (int) $data['language_id'] . "' )";
 
         $query = $this->db->query($sql);
         return $query->num_rows;
     }
 
     /**
-     * @param int $attribute_id
-     * @param int $language_id
+     * @param int $attributeId
+     * @param int $languageId
      *
      * @return array|null
      * @throws AException
      */
-    public function getAttribute($attribute_id, $language_id = 0)
+    public function getAttribute($attributeId, $languageId = 0)
     {
-        $attribute_id = (int)$attribute_id;
-        if (!$attribute_id) {
+        $attributeId = (int) $attributeId;
+        if (!$attributeId) {
             return [];
         }
-        $language_id = (int)$language_id ?: $this->language->getContentLanguageID();
+        $languageId = (int) $languageId ? : $this->language->getContentLanguageID();
 
         $query = $this->db->query(
             "SELECT ga.*, gad.name, gad.error_text, gad.placeholder
             FROM " . $this->db->table("global_attributes") . " ga
             LEFT JOIN " . $this->db->table("global_attributes_descriptions") . " gad
-                ON ( ga.attribute_id = gad.attribute_id AND gad.language_id = " . $language_id . " )
-            WHERE ga.attribute_id = " . $attribute_id);
+                ON ( ga.attribute_id = gad.attribute_id AND gad.language_id = " . $languageId . " )
+            WHERE ga.attribute_id = " . $attributeId
+        );
         $output = $query->row;
         //calculate children count by separate SQL because of the extendability of ga table in the future.
         if ($output) {
             $query = $this->db->query(
                 "SELECT COUNT(ga.attribute_id) AS children_count
                 FROM " . $this->db->table("global_attributes") . " ga
-                WHERE ga.attribute_parent_id = " . $attribute_id
+                WHERE ga.attribute_parent_id = " . $attributeId
             );
-            $output['children_count'] = (int)$query->row['children_count'];
+            $output['children_count'] = (int) $query->row['children_count'];
         }
         return $output;
     }
 
     /**
-     * @param int $attribute_id
+     * @param int $attributeId
      *
      * @return array
      * @throws AException
      */
-    public function getAttributeDescriptions($attribute_id)
+    public function getAttributeDescriptions($attributeId)
     {
         $query = $this->db->query(
             "SELECT *
             FROM " . $this->db->table("global_attributes_descriptions") . "
-            WHERE attribute_id = '" . $this->db->escape($attribute_id) . "'"
+            WHERE attribute_id = '" . $this->db->escape($attributeId) . "'"
         );
         $result = [];
         foreach ($query->rows as $row) {
@@ -685,92 +689,89 @@ class AAttribute_Manager extends AAttribute
     }
 
     /**
-     * @param int $attribute_id
-     * @param int $language_id
+     * @param int $attributeId
+     * @param int $languageId
      *
      * @return array
      * @throws AException
      */
-    public function getAttributeValues($attribute_id, $language_id = 0)
+    public function getAttributeValues($attributeId, $languageId = 0)
     {
-        if (!$language_id) {
-            $language_id = $this->language->getContentLanguageID();
+        if (!$languageId) {
+            $languageId = $this->language->getContentLanguageID();
         }
         $query = $this->db->query(
             "SELECT ga.*, gad.value
             FROM " . $this->db->table("global_attributes_values") . " ga
             LEFT JOIN " . $this->db->table("global_attributes_value_descriptions") . " gad
-               ON ( ga.attribute_value_id = gad.attribute_value_id AND gad.language_id = '" . (int)$language_id . "' )
-            WHERE ga.attribute_id = " . (int)$attribute_id . "
+               ON ( ga.attribute_value_id = gad.attribute_value_id AND gad.language_id = '" . (int) $languageId . "' )
+            WHERE ga.attribute_id = " . (int) $attributeId . "
             ORDER BY sort_order"
         );
         return $query->rows;
     }
 
     /**
-     * @param int $attribute_value_id
+     * @param int $attributeValueId
      *
      * @return array
      * @throws AException
      */
-    public function getAttributeValueDescriptions($attribute_value_id)
+    public function getAttributeValueDescriptions($attributeValueId)
     {
-        $query = $this->db->query("
-            SELECT *
+        $query = $this->db->query(
+            "SELECT *
             FROM " . $this->db->table("global_attributes_value_descriptions") . "
-            WHERE attribute_value_id = '" . $this->db->escape($attribute_value_id) . "'"
+            WHERE attribute_value_id = '" . $this->db->escape($attributeValueId) . "'"
         );
-        $result = [];
-        foreach ($query->rows as $row) {
-            $result[$row['language_id']] = $row['value'];
-        }
-        return $result;
+        return array_column($query->rows, 'value', 'language_id');
     }
 
     /**
      * @param array $data
-     * @param int $language_id
-     * @param null|int $attribute_parent_id
+     * @param int $languageId
+     * @param null|int $attributeParentId
      * @param string $mode
      *
      * @return array|int
      * @throws AException
      */
-    public function getAttributes($data = [], $language_id = 0, ?int $attribute_parent_id = null, string $mode = 'default')
+    public function getAttributes($data = [], $languageId = 0, ?int $attributeParentId = null, string $mode = 'default')
     {
-        $language_id = (int)$language_id ?: $this->language->getContentLanguageID();
+        $languageId = (int) $languageId ? : $this->language->getContentLanguageID();
 
         //Prepare filter config
-        $filter_params = ['attribute_parent_id', 'status'];
+        $filterParams = ['attribute_parent_id', 'status'];
         if (!has_value($data['attribute_type_id'])) {
-            $filter_params[] = 'attribute_type_id'; // to prevent ambiguous fields in sql query
+            $filterParams[] = 'attribute_type_id'; // to prevent ambiguous fields in sql query
         }
         //Build a query string based on GET params first
-        $filter_form = new AFilter(['method' => 'get', 'filter_params' => $filter_params]);
+        $filterForm = new AFilter(['method' => 'get', 'filter_params' => $filterParams]);
         //Build final filter
-        $grid_filter_params = ['name' => 'gad.name', 'type_name' => 'gatd.type_name'];
+        $gridFilterParams = ['name' => 'gad.name', 'type_name' => 'gatd.type_name'];
         $filter_grid = new AFilter(
             [
                 'method'                   => 'post',
-                'grid_filter_params'       => $grid_filter_params,
-                'additional_filter_string' => $filter_form->getFilterString(),
+                'grid_filter_params'       => $gridFilterParams,
+                'additional_filter_string' => $filterForm->getFilterString(),
             ]
         );
-        $filter_data = $filter_grid->getFilterData();
-        $data = array_merge($filter_data, $data);
+        $filterData = $filter_grid->getFilterData();
+        $data = array_merge($filterData, $data);
 
         if ($mode == 'total_only') {
             $total_sql = 'count(*) as total';
         } else {
-            $total_sql = $this->db->getSqlCalcTotalRows() . " ga.*, gad.name, gad.error_text, gad.placeholder, gatd.type_name ";
+            $total_sql =
+                $this->db->getSqlCalcTotalRows() . " ga.*, gad.name, gad.error_text, gad.placeholder, gatd.type_name ";
         }
 
         $sql = "SELECT " . $total_sql . "
                 FROM " . $this->db->table("global_attributes") . " ga
                 LEFT JOIN " . $this->db->table("global_attributes_descriptions") . " gad
-                    ON ( ga.attribute_id = gad.attribute_id AND gad.language_id = '" . (int)$language_id . "' )
+                    ON ( ga.attribute_id = gad.attribute_id AND gad.language_id = '" . (int) $languageId . "' )
                 LEFT JOIN " . $this->db->table("global_attributes_type_descriptions") . " gatd
-                    ON ( gatd.attribute_type_id = ga.attribute_type_id AND gatd.language_id = '" . (int)$language_id . "' )
+                    ON ( gatd.attribute_type_id = ga.attribute_type_id AND gatd.language_id = '" . (int) $languageId . "' )
                 WHERE 1=1 ";
         if (!empty($data['search'])) {
             $sql .= " AND " . $data['search'];
@@ -779,14 +780,14 @@ class AAttribute_Manager extends AAttribute
             $sql .= " AND " . $data['subsql_filter'];
         }
 
-        if (!$attribute_parent_id && is_int($attribute_parent_id)) {
+        if (!$attributeParentId && is_int($attributeParentId)) {
             $sql .= " AND ga.attribute_parent_id IS NULL ";
-        } elseif ($attribute_parent_id) {
-            $sql .= " AND ga.attribute_parent_id = " . (int)$attribute_parent_id;
+        } elseif ($attributeParentId) {
+            $sql .= " AND ga.attribute_parent_id = " . (int) $attributeParentId;
         }
 
         if (!empty($data['attribute_type_id'])) {
-            $sql .= " AND ga.attribute_type_id = " . (int)$data['attribute_type_id'];
+            $sql .= " AND ga.attribute_type_id = " . (int) $data['attribute_type_id'];
         }
 
         if ($mode == 'total_only') {
@@ -822,7 +823,7 @@ class AAttribute_Manager extends AAttribute
                 $data['limit'] = 20;
             }
 
-            $sql .= " LIMIT " . (int)$data['start'] . "," . (int)$data['limit'];
+            $sql .= " LIMIT " . (int) $data['start'] . "," . (int) $data['limit'];
         }
 
         $query = $this->db->query($sql);
@@ -835,15 +836,15 @@ class AAttribute_Manager extends AAttribute
 
     /**
      * @param array $data
-     * @param int $language_id
-     * @param null $attribute_parent_id
+     * @param int $languageId
+     * @param null $attributeParentId
      *
      * @return int
      * @throws AException
      */
-    public function getTotalAttributes($data = [], $language_id = 0, $attribute_parent_id = null)
+    public function getTotalAttributes($data = [], $languageId = 0, $attributeParentId = null)
     {
-        return $this->getAttributes($data, $language_id, $attribute_parent_id, 'total_only');
+        return $this->getAttributes($data, $languageId, $attributeParentId, 'total_only');
     }
 
     /**
@@ -854,15 +855,12 @@ class AAttribute_Manager extends AAttribute
     {
         $query = $this->db->query(
             "SELECT t1.attribute_id as attribute_id
-                FROM " . $this->db->table("global_attributes") . " AS t1
-                LEFT JOIN " . $this->db->table("global_attributes") . " as t2
-                    ON t1.attribute_id = t2.attribute_parent_id
-                WHERE t2.attribute_id IS NULL");
-        $result = [];
-        foreach ($query->rows as $r) {
-            $result[$r['attribute_id']] = $r['attribute_id'];
-        }
-        return $result;
+            FROM " . $this->db->table("global_attributes") . " AS t1
+            LEFT JOIN " . $this->db->table("global_attributes") . " as t2
+                ON t1.attribute_id = t2.attribute_parent_id
+            WHERE t2.attribute_id IS NULL"
+        );
+        return array_column($query->rows, 'attribute_id', 'attribute_id');
     }
 
     /**
@@ -873,7 +871,7 @@ class AAttribute_Manager extends AAttribute
      * @return array
      * @throws AException
      */
-    public function validateAttributeCommonData($data = [])
+    public function validateAttributeCommonData(array $data = [])
     {
         $this->error = [];
         $this->load->language('catalog/attribute');
@@ -905,31 +903,36 @@ class AAttribute_Manager extends AAttribute
     /**
      * @param int $attrId
      * @param array $data
+     *
      * @return array
      * @throws AException
      */
     public function validateAttributeValues(int $attrId, array $data)
     {
-
-        $attrId = (int)$attrId;
+        $attrId = (int) $attrId;
         $this->error = [];
         $this->load->language('catalog/attribute');
 
-        $txtIds = array_combine(array_keys($data), array_column($data, 'txt_id'));
+        //txt_id can be absent (for example, download attributes form does not have this field)
+        $txtIds = array_map(
+            fn($row) => is_array($row) ? (string) ($row['txt_id'] ?? '') : '',
+            $data
+        );
         $filteredTxtIds = array_filter($txtIds);
         if (count($filteredTxtIds) != count(array_unique($filteredTxtIds))) {
             $this->error['txt_id'] = $this->language->get('error_not_unique');
         }
 
         if (!$this->error && $txtIds) {
+            $escapedTxtIds = array_map([$this->db, 'escape'], $txtIds);
             $sql = "SELECT gv.*, gad.name 
                     FROM `" . $this->db->table("global_attributes_values") . "` gv
                     LEFT JOIN  `" . $this->db->table("global_attributes_descriptions") . "` gad
                         ON (gad.attribute_id = gv.attribute_id 
-                            AND gad.language_id = '" . (int)$this->language->getContentLanguageID() . "')
-                    WHERE `txt_id` IN ('" . implode("','", $txtIds) . "')";
+                            AND gad.language_id = '" . (int) $this->language->getContentLanguageID() . "')
+                    WHERE `txt_id` IN ('" . implode("','", $escapedTxtIds) . "')";
             if ($attrId) {
-                $sql .= " AND gv.attribute_id <> " . (int)$attrId;
+                $sql .= " AND gv.attribute_id <> " . (int) $attrId;
             }
             $exists = $this->db->query($sql);
             if ($exists->num_rows) {
@@ -939,15 +942,16 @@ class AAttribute_Manager extends AAttribute
                     $dd[] = '<a target="_blank" href="'
                         . $this->html->getSecureUrl(
                             'catalog/attribute/update',
-                            '&attribute_id=' . $row['attribute_id']) . '">'
+                            '&attribute_id=' . $row['attribute_id']
+                        ) . '">'
                         . $row['name'] . '</a>';
                 }
                 $this->error['txt_id'] .= implode(', ', $dd) . " )";
             } else {
                 $sql = "SELECT gv.* 
                         FROM `" . $this->db->table("global_attributes_values") . "` gv                        
-                        WHERE `txt_id` IN ('" . implode("','", $txtIds) . "') 
-                            AND gv.attribute_id = " . (int)$attrId;
+                        WHERE `txt_id` IN ('" . implode("','", $escapedTxtIds) . "') 
+                            AND gv.attribute_id = " . (int) $attrId;
                 $exists = $this->db->query($sql);
                 $saved = array_column($exists->rows, 'txt_id', 'attribute_value_id');
                 foreach ($saved as $attrValueId => $txt_id) {

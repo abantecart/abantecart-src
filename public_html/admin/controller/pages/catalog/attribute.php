@@ -201,16 +201,20 @@ class ControllerPagesCatalogAttribute extends AController
         $this->data['cancel'] = $this->html->getSecureURL('catalog/attribute');
         $this->data['get_attribute_type'] = $this->html->getSecureURL('r/catalog/attribute/get_attribute_type');
 
-        $this->document->initBreadcrumb([
-                                            'href'      => $this->html->getSecureURL('index/home'),
-                                            'text'      => $this->language->get('text_home'),
-                                            'separator' => false,
-                                        ]);
-        $this->document->addBreadcrumb([
-                                           'href'      => $this->html->getSecureURL('catalog/attribute'),
-                                           'text'      => $this->language->get('heading_title'),
-                                           'separator' => ' :: ',
-                                       ]);
+        $this->document->initBreadcrumb(
+            [
+                'href'      => $this->html->getSecureURL('index/home'),
+                'text'      => $this->language->get('text_home'),
+                'separator' => false,
+            ]
+        );
+        $this->document->addBreadcrumb(
+            [
+                'href'      => $this->html->getSecureURL('catalog/attribute'),
+                'text'      => $this->language->get('heading_title'),
+                'separator' => ' :: ',
+            ]
+        );
 
         $attribute_id = (int) $this->request->get['attribute_id'];
 
@@ -294,14 +298,16 @@ class ControllerPagesCatalogAttribute extends AController
             $attribute_type_id = (int) $this->request->get_or_post('attribute_type_id');
         }
         if (!$attribute_type_id) {
-            $attribute_type_id = key($this->data['attribute_types']);
+            $attribute_type_id = (int) key($this->data['attribute_types']);
         }
 
         $this->_initTabs($attribute_type_id);
 
         if (!$attribute_id) {
-            $this->data['action'] =
-                $this->html->getSecureURL('catalog/attribute/insert', '&attribute_type_id=' . $attribute_type_id);
+            $this->data['action'] = $this->html->getSecureURL(
+                'catalog/attribute/insert', 
+                '&attribute_type_id=' . $attribute_type_id
+            );
             $this->data['heading_title'] = $this->language->get('text_insert') . $this->language->get('text_attribute');
             $this->data['update'] = '';
             $form = new AForm('ST');
@@ -317,52 +323,66 @@ class ControllerPagesCatalogAttribute extends AController
             $this->data['attribute_id'] = $attribute_id;
         }
 
-        $this->document->addBreadcrumb([
-                                           'href'      => $this->data['action'],
-                                           'text'      => $this->data['heading_title'],
-                                           'separator' => ' :: ',
-                                           'current'   => true,
-                                       ]);
+        $this->document->addBreadcrumb(
+            [
+                'href'      => $this->data['action'],
+                'text'      => $this->data['heading_title'],
+                'separator' => ' :: ',
+                'current'   => true,
+            ]
+        );
 
-        $form->setForm([
-                           'form_name' => 'editFrm',
-                           'update'    => $this->data['update'],
-                       ]);
+        $form->setForm(
+            [
+                'form_name' => 'editFrm',
+                'update'    => $this->data['update'],
+            ]
+        );
 
         $this->data['form']['id'] = 'editFrm';
-        $this->data['form']['form_open'] = $form->getFieldHtml([
-                                                                   'type'   => 'form',
-                                                                   'name'   => 'editFrm',
-                                                                   'attr'   => 'data-confirm-exit="true" class="aform form-horizontal"',
-                                                                   'action' => $this->data['action'],
-                                                               ]);
-        $this->data['form']['submit'] = $form->getFieldHtml([
-                                                                'type'  => 'button',
-                                                                'name'  => 'submit',
-                                                                'text'  => $this->language->get('button_save'),
-                                                                'style' => 'button1',
-                                                            ]);
-        $this->data['form']['cancel'] = $form->getFieldHtml([
-                                                                'type'  => 'button',
-                                                                'name'  => 'cancel',
-                                                                'text'  => $this->language->get('button_cancel'),
-                                                                'style' => 'button2',
-                                                            ]);
+        $this->data['form']['form_open'] = $form->getFieldHtml(
+            [
+                'type'   => 'form',
+                'name'   => 'editFrm',
+                'attr'   => 'data-confirm-exit="true" class="aform form-horizontal"',
+                'action' => $this->data['action'],
+            ]
+        );
+        $this->data['form']['submit'] = $form->getFieldHtml(
+            [
+                'type'  => 'button',
+                'name'  => 'submit',
+                'text'  => $this->language->get('button_save'),
+                'style' => 'button1',
+            ]
+        );
+        $this->data['form']['cancel'] = $form->getFieldHtml(
+            [
+                'type'  => 'button',
+                'name'  => 'cancel',
+                'text'  => $this->language->get('button_cancel'),
+                'style' => 'button2',
+            ]
+        );
 
-        $this->data['form']['fields']['status'] = $form->getFieldHtml([
-                                                                          'type'  => 'checkbox',
-                                                                          'name'  => 'status',
-                                                                          'value' => $this->data['status'],
-                                                                          'style' => 'btn_switch',
-                                                                      ]);
-        $this->data['form']['fields']['name'] = $form->getFieldHtml([
-                                                                        'type'         => 'input',
-                                                                        'name'         => 'name',
-                                                                        'value'        => $this->data['name'],
-                                                                        'required'     => true,
-                                                                        'style'        => 'large-field',
-                                                                        'multilingual' => true,
-                                                                    ]);
+        $this->data['form']['fields']['status'] = $form->getFieldHtml(
+            [
+                'type'  => 'checkbox',
+                'name'  => 'status',
+                'value' => $this->data['status'],
+                'style' => 'btn_switch',
+            ]
+        );
+        $this->data['form']['fields']['name'] = $form->getFieldHtml(
+            [
+                'type'         => 'input',
+                'name'         => 'name',
+                'value'        => $this->data['name'],
+                'required'     => true,
+                'style'        => 'large-field',
+                'multilingual' => true,
+            ]
+        );
 
         if ($attribute_type_info['type_key'] != 'download_attribute') {
             $parent_attributes = ['' => $this->language->get('text_select')];
@@ -375,12 +395,14 @@ class ControllerPagesCatalogAttribute extends AController
                 }
                 $parent_attributes[$type['attribute_id']] = $type['name'];
             }
-            $this->data['form']['fields']['attribute_parent'] = $form->getFieldHtml([
-                                                                                        'type'    => 'selectbox',
-                                                                                        'name'    => 'attribute_parent_id',
-                                                                                        'value'   => $this->data['attribute_parent_id'],
-                                                                                        'options' => $parent_attributes,
-                                                                                    ]);
+            $this->data['form']['fields']['attribute_parent'] = $form->getFieldHtml(
+                [
+                    'type'    => 'selectbox',
+                    'name'    => 'attribute_parent_id',
+                    'value'   => $this->data['attribute_parent_id'],
+                    'options' => $parent_attributes,
+                ]
+            );
         }
 
         if ($this->data['attribute_types'][$attribute_type_id]['controller']) {

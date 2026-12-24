@@ -1,5 +1,4 @@
 <?php
-
 /*
  *   $Id$
  *
@@ -50,7 +49,7 @@ class ControllerResponsesCatalogAttribute extends AController
      */
     public function getProductOptionSubform($params = [])
     {
-        $attributes_fields = [];
+        $attributesFields = [];
         //init controller data
         $this->extensions->hk_InitData($this, __FUNCTION__);
 
@@ -61,17 +60,17 @@ class ControllerResponsesCatalogAttribute extends AController
         $this->data['elements_with_options'] = HtmlElementFactory::getElementsWithOptions();
 
         $results = HtmlElementFactory::getAvailableElements();
-        $element_types = ['' => $this->language->get('text_select')];
+        $elementTypes = ['' => $this->language->get('text_select')];
         foreach ($results as $key => $type) {
             // allowed field types
             if (in_array($key, AAttribute_Manager::$allowedProductOptionFieldTypes)) {
-                $element_types[$key] = $type['type'];
+                $elementTypes[$key] = $type['type'];
             }
         }
         /** @var $form AForm */
         $form = $params['aform'];
-        /** @var AAttribute_Manager $attribute_manager */
-        $attribute_manager = $params['attribute_manager'];
+        /** @var AAttribute_Manager $attrManager */
+        $attrManager = $params['attribute_manager'];
 
         $this->data['form']['fields']['element_type'] = $form->getFieldHtml(
             [
@@ -79,7 +78,7 @@ class ControllerResponsesCatalogAttribute extends AController
                 'name'     => 'element_type',
                 'value'    => $this->data['element_type'],
                 'required' => true,
-                'options'  => $element_types,
+                'options'  => $elementTypes,
             ]
         );
         $this->data['form']['fields']['sort_order'] = $form->getFieldHtml(
@@ -124,15 +123,15 @@ class ControllerResponsesCatalogAttribute extends AController
         );
         $this->data['children'] = [];
 
-        $currency_symbol = $this->currency->getCurrency($this->config->get('config_currency'));
-        $currency_symbol = $currency_symbol['symbol_left'] . $currency_symbol['symbol_right'];
+        $currencySymbol = $this->currency->getCurrency($this->config->get('config_currency'));
+        $currencySymbol = $currencySymbol['symbol_left'] . $currencySymbol['symbol_right'];
 
         //Build attribute values part of the form
         $attributeId = (int) $this->request->get['attribute_id'];
         if ($attributeId) {
-            $this->data['child_count'] = $attribute_manager->totalChildren($attributeId);
+            $this->data['child_count'] = $attrManager->totalChildren($attributeId);
             if ($this->data['child_count'] > 0) {
-                $children_attr = $attribute_manager->getAttributes([], 0, $attributeId);
+                $children_attr = $attrManager->getAttributes([], 0, $attributeId);
                 foreach ($children_attr as $attr) {
                     $this->data['children'][] = [
                         'name' => $attr['name'],
@@ -144,57 +143,57 @@ class ControllerResponsesCatalogAttribute extends AController
                 }
             }
 
-            $attribute_values = $attribute_manager->getAttributeValues($attributeId);
-            foreach ($attribute_values as $atr_val) {
-                $attrValueId = $atr_val['attribute_value_id'];
-                $attributes_fields[$attrValueId]['sort_order'] = $form->getFieldHtml(
+            $attributeValues = $attrManager->getAttributeValues($attributeId);
+            foreach ($attributeValues as $attrValueData) {
+                $attrValueId = $attrValueData['attribute_value_id'];
+                $attributesFields[$attrValueId]['sort_order'] = $form->getFieldHtml(
                     [
                         'type'  => 'number',
                         'name'  => 'values[' . $attrValueId . '][sort_order]',
-                        'value' => $atr_val['sort_order'],
+                        'value' => $attrValueData['sort_order'],
                     ]
                 );
 
-                $attributes_fields[$attrValueId]['txt_id'] = $form->getFieldHtml(
+                $attributesFields[$attrValueId]['txt_id'] = $form->getFieldHtml(
                     [
                         'type'  => 'input',
                         'name'  => 'values[' . $attrValueId . '][txt_id]',
-                        'value' => $atr_val['txt_id'],
+                        'value' => $attrValueData['txt_id'],
                     ]
                 );
 
-                $attributes_fields[$attrValueId]['price_modifier'] = $form->getFieldHtml(
+                $attributesFields[$attrValueId]['price_modifier'] = $form->getFieldHtml(
                     [
                         'type'  => 'input',
                         'name'  => 'values[' . $attrValueId . '][price_modifier]',
-                        'value' => number_format((float) $atr_val['price_modifier'], 2),
+                        'value' => preformatFloat((string) $attrValueData['price_modifier']),
                     ]
                 );
 
-                if (!$atr_val['prefix']) {
-                    $atr_val['prefix'] = $currency_symbol;
+                if (!$attrValueData['prefix']) {
+                    $attrValueData['prefix'] = $currencySymbol;
                 }
-                $attributes_fields[$attrValueId]['price_prefix'] = $form->getFieldHtml(
+                $attributesFields[$attrValueId]['price_prefix'] = $form->getFieldHtml(
                     [
                         'type'    => 'selectbox',
                         'name'    => 'values[' . $attrValueId . '][price_prefix]',
-                        'value'   => $atr_val['price_prefix'],
+                        'value'   => $attrValueData['price_prefix'],
                         'options' => [
-                            '$' => $currency_symbol,
+                            '$' => $currencySymbol,
                             '%' => '%',
                         ],
                     ]
                 );
 
-                $attributes_fields[$attrValueId]['values'] = $form->getFieldHtml(
+                $attributesFields[$attrValueId]['values'] = $form->getFieldHtml(
                     [
                         'type'  => 'input',
                         'name'  => 'values[' . $attrValueId . '][value]',
-                        'value' => $atr_val['value'],
+                        'value' => $attrValueData['value'],
                         'style' => 'medium-field',
                     ]
                 );
-                $attributes_fields[$attrValueId]['attribute_value_ids'] = $form->getFieldHtml(
+                $attributesFields[$attrValueId]['attribute_value_ids'] = $form->getFieldHtml(
                     [
                         'type'  => 'hidden',
                         'name'  => 'attribute_value_ids[' . $attrValueId . ']',
@@ -204,26 +203,26 @@ class ControllerResponsesCatalogAttribute extends AController
                 );
             }
         }
-        if (!$attributes_fields) {
-            $attributes_fields[0]['price_modifier'] = $form->getFieldHtml(
+        if (!$attributesFields) {
+            $attributesFields[0]['price_modifier'] = $form->getFieldHtml(
                 [
                     'type'  => 'input',
                     'name'  => 'values[new][price_modifier]',
                     'value' => 0.0,
                 ]
             );
-            $attributes_fields[0]['price_prefix'] = $form->getFieldHtml(
+            $attributesFields[0]['price_prefix'] = $form->getFieldHtml(
                 [
                     'type'    => 'selectbox',
-                    'name'    => 'values[new][price_prefixes]',
+                    'name'    => 'values[new][price_prefix]',
                     'value'   => '$',
                     'options' => [
-                        '$' => $currency_symbol,
+                        '$' => $currencySymbol,
                         '%' => '%',
                     ],
                 ]
             );
-            $attributes_fields[0]['sort_order'] = $form->getFieldHtml(
+            $attributesFields[0]['sort_order'] = $form->getFieldHtml(
                 [
                     'type'  => 'number',
                     'name'  => 'values[new][sort_order]',
@@ -231,7 +230,7 @@ class ControllerResponsesCatalogAttribute extends AController
                     'style' => 'small-field no-save',
                 ]
             );
-            $attributes_fields[0]['txt_id'] = $form->getFieldHtml(
+            $attributesFields[0]['txt_id'] = $form->getFieldHtml(
                 [
                     'type'  => 'input',
                     'name'  => 'values[new][txt_id]',
@@ -239,7 +238,7 @@ class ControllerResponsesCatalogAttribute extends AController
                     'style' => 'small-field no-save',
                 ]
             );
-            $attributes_fields[0]['values'] = $form->getFieldHtml(
+            $attributesFields[0]['values'] = $form->getFieldHtml(
                 [
                     'type'  => 'input',
                     'name'  => 'values[new][value]',
@@ -247,7 +246,7 @@ class ControllerResponsesCatalogAttribute extends AController
                     'style' => 'medium-field no-save',
                 ]
             );
-            $attributes_fields[0]['attribute_value_ids'] = $form->getFieldHtml(
+            $attributesFields[0]['attribute_value_ids'] = $form->getFieldHtml(
                 [
                     'type'  => 'hidden',
                     'name'  => 'attribute_value_ids[new]',
@@ -298,7 +297,7 @@ class ControllerResponsesCatalogAttribute extends AController
                       'entry_upload_dir',
             replaces: 'admin/system/uploads/'
         );
-        $this->data['form']['attribute_values'] = $attributes_fields;
+        $this->data['form']['attribute_values'] = $attributesFields;
         $this->view->batchAssign($this->data);
 
         //update controller data
@@ -328,16 +327,16 @@ class ControllerResponsesCatalogAttribute extends AController
         $this->data['elements_with_options'] = HtmlElementFactory::getElementsWithOptions();
 
         $results = HtmlElementFactory::getAvailableElements();
-        $element_types = ['' => $this->language->get('text_select')];
+        $elementTypes = ['' => $this->language->get('text_select')];
         foreach ($results as $key => $type) {
             // allowed field types
             if (in_array($key, AAttribute_Manager::$allowedDownloadAttributeFieldTypes)) {
-                $element_types[$key] = $type['type'];
+                $elementTypes[$key] = $type['type'];
             }
         }
 
         $form = $params['aform'];
-        $attribute_manager = $params['attribute_manager'];
+        $attrManager = $params['attribute_manager'];
 
         $this->data['form']['fields']['element_type'] = $form->getFieldHtml(
             [
@@ -345,7 +344,7 @@ class ControllerResponsesCatalogAttribute extends AController
                 'name'     => 'element_type',
                 'value'    => $this->data['element_type'],
                 'required' => true,
-                'options'  => $element_types,
+                'options'  => $elementTypes,
             ]
         );
         $this->data['form']['fields']['sort_order'] = $form->getFieldHtml(
@@ -370,9 +369,9 @@ class ControllerResponsesCatalogAttribute extends AController
         //Build attribute values part of the form
         $attributeId = (int) $this->request->get['attribute_id'];
         if ($attributeId) {
-            $this->data['child_count'] = $attribute_manager->totalChildren();
+            $this->data['child_count'] = $attrManager->totalChildren($attributeId);
             if ($this->data['child_count'] > 0) {
-                $children_attr = $attribute_manager->getAttributes([], 0, $attributeId);
+                $children_attr = $attrManager->getAttributes([], 0, $attributeId);
                 foreach ($children_attr as $attr) {
                     $this->data['children'][] = [
                         'name' => $attr['name'],
@@ -383,30 +382,30 @@ class ControllerResponsesCatalogAttribute extends AController
                 }
             }
 
-            $attribute_values = $attribute_manager->getAttributeValues($attributeId);
-            foreach ($attribute_values as $atr_val) {
-                $atr_val_id = $atr_val['attribute_value_id'];
-                $attributesFields[$atr_val_id]['sort_order'] = $form->getFieldHtml(
+            $attributeValues = $attrManager->getAttributeValues($attributeId);
+            foreach ($attributeValues as $attrValueData) {
+                $attrValueId = $attrValueData['attribute_value_id'];
+                $attributesFields[$attrValueId]['sort_order'] = $form->getFieldHtml(
                     [
                         'type'  => 'input',
-                        'name'  => 'values[' . $atr_val_id . '][sort_order]',
-                        'value' => $atr_val['sort_order'],
+                        'name'  => 'values[' . $attrValueId . '][sort_order]',
+                        'value' => $attrValueData['sort_order'],
                         'style' => 'small-field',
                     ]
                 );
-                $attributesFields[$atr_val_id]['values'] = $form->getFieldHtml(
+                $attributesFields[$attrValueId]['values'] = $form->getFieldHtml(
                     [
                         'type'  => 'input',
-                        'name'  => 'values[' . $atr_val_id . '][value]',
-                        'value' => $atr_val['value'],
+                        'name'  => 'values[' . $attrValueId . '][value]',
+                        'value' => $attrValueData['value'],
                         'style' => 'medium-field',
                     ]
                 );
-                $attributesFields[$atr_val_id]['attribute_value_ids'] = $form->getFieldHtml(
+                $attributesFields[$attrValueId]['attribute_value_ids'] = $form->getFieldHtml(
                     [
                         'type'  => 'hidden',
-                        'name'  => 'attribute_value_ids[' . $atr_val_id . ']',
-                        'value' => $atr_val_id,
+                        'name'  => 'attribute_value_ids[' . $attrValueId . ']',
+                        'value' => $attrValueId,
                         'style' => 'medium-field',
                     ]
                 );

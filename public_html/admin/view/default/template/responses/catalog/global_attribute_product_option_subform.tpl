@@ -154,7 +154,7 @@
 			row.find('input[name^=attribute_value_ids').attr("name", "attribute_value_ids[new"+key+"]").removeAttr('id').val('new'+key);
 			row.find('input[name*="[value]"]').attr("name", "values[new"+key+"][value]").removeAttr('id');
 			row.find('input[name*=price_modifier]').attr("name", "values[new"+key+"][price_modifier]").removeAttr('id');
-			row.find('input[name*=price_prefix]').attr("name", "values[new"+key+"][price_prefix]").removeAttr('id');
+			row.find('select[name*=price_prefix]').attr("name", "values[new"+key+"][price_prefix]").removeAttr('id');
 			row.find('input[name*=txt_id]').attr("name", "values[new"+key+"][txt_id]").removeAttr('id');
 			row.find('input[name*=sort_order]')
                 .attr("name", "values[new"+key+"][sort_order]")

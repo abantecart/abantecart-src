@@ -280,7 +280,7 @@ try {
     require_once(DIR_CORE . 'engine' . DS . 'form.php');
     require_once(DIR_CORE . 'engine' . DS . 'extensions.php');
     require_once(DIR_CORE . 'engine' . DS . 'hook.php');
-    require_once(DIR_CORE . 'engine' . DS . 'attribute.php');
+    require_once(DIR_CORE . 'engine' . DS . 'AAttribute.php');
     require_once(DIR_CORE . 'engine' . DS . 'promotion.php');
     require_once(DIR_CORE . 'engine' . DS . 'ALanguage.php');
 
@@ -353,7 +353,7 @@ try {
         require_once(DIR_CORE . 'lib' . DS . 'resource_manager.php');
         require_once(DIR_CORE . 'lib' . DS . 'ResourceUploadHandler.php');
         require_once(DIR_CORE . 'lib' . DS . 'AListingManager.php');
-        require_once(DIR_CORE . 'lib' . DS . 'attribute_manager.php');
+        require_once(DIR_CORE . 'lib' . DS . 'AAttribute_Manager.php');
         require_once(DIR_CORE . 'lib' . DS . 'ALanguageManager.php');
         require_once(DIR_CORE . 'lib' . DS . 'backup.php');
         require_once(DIR_CORE . 'lib' . DS . 'ASqlDumpValidator.php');
