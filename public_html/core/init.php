@@ -312,7 +312,7 @@ try {
     require_once(DIR_CORE . 'lib' . DS . 'xml2array.php');
     require_once(DIR_CORE . 'lib' . DS . 'AData.php');
     require_once(DIR_CORE . 'lib' . DS . 'file.php');
-    require_once(DIR_CORE . 'lib' . DS . 'download.php');
+    require_once(DIR_CORE . 'lib' . DS . 'ADownload.php');
     require_once(DIR_CORE . 'lib' . DS . 'AUrlRedirect.php');
     require_once(DIR_CORE . 'lib' . DS . 'ASeoUrl.php');
 
