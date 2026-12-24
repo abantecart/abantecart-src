@@ -1791,6 +1791,8 @@ class ControllerResponsesCheckoutPay extends AController
                     . "Probably, need to check shipping setting!"
                 );
             }
+        }else{
+            $shipMethods = $this->fc_session['shipping_methods'] ?? [];
         }
 
         if(!in_array($selected_shipping[0], array_keys($shipMethods))){
