@@ -335,7 +335,7 @@ class ControllerResponsesExtensionPaypalCommerce extends AController
                     //validate if captured
                     if ($chargeData->getIntent() == 'AUTHORIZE' && $data['amount'] >= $amount) {
                         try {
-                            $mdl->capture($authId, number_format($amount, 2), $currencyCode);
+                            $mdl->capture($authId, round($amount, 2), $currencyCode);
                             $json['msg'] = $this->language->get('text_captured_order');
                             // update main order status
                             $this->model_sale_order->addOrderHistory($order_id, [
@@ -346,7 +346,7 @@ class ControllerResponsesExtensionPaypalCommerce extends AController
                             ]);
                         } catch (Exception|Error $e) {
                             $json['error'] = true;
-                            $json['msg'] = __METHOD_ . ' ' . $e->getMessage();
+                            $json['msg'] = __METHOD__ . ' ' . $e->getMessage();
                         }
                     } else {
                         $json['error'] = true;
@@ -433,7 +433,7 @@ class ControllerResponsesExtensionPaypalCommerce extends AController
 
                     //validate if captured
                     if ($remainder >= $amount) {
-                        $refund = $mdl->refund($captureId, number_format($amount, 2), $currencyCode);
+                        $refund = $mdl->refund($captureId, round($amount, 2), $currencyCode);
                         if ($refund->getId()) {
                             $json['msg'] = $this->language->get('text_refund_order');
                             // update main order status

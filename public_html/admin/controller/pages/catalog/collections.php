@@ -732,7 +732,7 @@ class ControllerPagesCatalogCollections extends AController
         }
 
         $this->data['page_url'] = $page_url;
-        $this->data['current_url'] = $this->html->getSecureURL('catalog/collection/edit_layout', $url);
+        $this->data['current_url'] = $this->html->getSecureURL('catalog/collections/edit_layout', $url);
 
         // insert external form of layout
         $layout = new ALayoutManager($tmpl_id, $page_id, $layout_id);

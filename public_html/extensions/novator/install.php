@@ -37,7 +37,7 @@ $layout->loadXml(
 );
 
 /** @var ModelLocalisationLanguage $mdl */
-$mdl = $this->load->model('localisation_language');
+$mdl = $this->load->model('localisation/language');
 $language_list = $mdl->getLanguages();
 
 $rm = new AResourceManager();
