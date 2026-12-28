@@ -1431,7 +1431,7 @@ class ControllerResponsesExtensionPaypalCommerce extends AController
         }
 
         $ppOrderId = $inData['parsed']['resource']['supplementary_data']['related_ids']['order_id'];
-        $orderId = $this->getOrderIdByPaypalOrderId($ppOrderId);
+        $orderId = $ppOrderId ? $this->getOrderIdByPaypalOrderId((string)$ppOrderId) : null;
 
         $refId = $inData['parsed']['resource']['custom_id'];
         if ($refId) {
