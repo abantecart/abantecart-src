@@ -17,7 +17,7 @@ if ($error_warning) { ?>
 <div class="container-fluid">
     <?php foreach ($downloads as $download) { ?>
         <div class="col-12 p-3 d-flex flex-wrap align-content-stretch border mb-2">
-            <div class="text-nowrap fw-bold p-1"><?php echo $text_order; ?> &nbsp; <?php echo $download['order_id']; ?></div>
+            <div class="text-nowrap w-100 fw-bold p-1"><?php echo $text_order; ?> &nbsp; <?php echo $download['order_id']; ?></div>
             <div class="d-none d-sm-block text-center my-auto p-1">
                 <?php echo $download['thumbnail']['thumb_html']; ?>
             </div>
@@ -25,7 +25,9 @@ if ($error_warning) { ?>
                 <h5 class="my-auto p-2">
                     <?php echo $download['name'];
                     foreach ($download['attributes'] as $name => $value) { ?>
-                      <p class="fs-6 mt-2 ms-0 ms-sm-3" title="<?php echo_html2view($name);?>"> - <?php echo $name.(is_array($value) ? implode(' ',$value) : $value) ?></p>
+                      <p class="fs-6 mt-2 ms-0 ms-sm-3" title="<?php echo_html2view($name);?>"> - <?php 
+                          echo $name . ':&nbsp;' . (is_array($value) ? implode(',&nbsp;',$value) : $value) ?>
+                      </p>
                     <?php } ?>
                 </h5>
             </div>
