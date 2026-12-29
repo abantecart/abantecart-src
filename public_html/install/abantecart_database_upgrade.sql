@@ -65,3 +65,4 @@ CREATE TABLE `ac_url_redirects` (
 ) ENGINE=InnoDb DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE INDEX `ac_customers_date_added_idx` ON `ac_customers` (`date_added`);
+UPDATE `ac_settings` SET value='1.4.5' WHERE `key`='core_version';
