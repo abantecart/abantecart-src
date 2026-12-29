@@ -218,7 +218,9 @@ These changes apply to stores that use the **Encryption Data Manager** extension
 
 ---
 
-Thanks to everyone who reported issues, contributed pull requests, tested fixes, and supported AbanteCart 1.4.5. Additional thanks to [@alesiooooooo](https://github.com/alesiooooooo) for admin/storefront pull requests, [@p-w](https://github.com/p-w) for the storefront account hardening fix, and [@cahthuranag](https://github.com/cahthuranag) for the currency auto-updater report.
+Thanks to everyone who reported issues, contributed pull requests, tested fixes, and supported AbanteCart 1.4.5. Additional thanks to [@alesiooooooo](https://github.com/alesiooooooo) for admin and storefront pull requests, [@p-w](https://github.com/p-w) for the storefront account hardening fix, and [@cahthuranag](https://github.com/cahthuranag) for reporting the currency auto-updater issue.
+
+A special thank-you to **PhantomTee**, **kta1kri**, **hci0**, **Santosh Kumar Puppala** ([github.com/Santoshkumarpuppala](https://github.com/Santoshkumarpuppala)), and everyone else who privately reported security vulnerabilities. We appreciate the time and care you took to share your findings and help make AbanteCart more secure.
 
 
 # AbanteCart v1.4.4 — Release Notes
