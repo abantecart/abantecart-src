@@ -222,6 +222,7 @@ Thanks to everyone who reported issues, contributed pull requests, tested fixes,
 
 A special thank-you to **PhantomTee**, **kta1kri**, **hci0**, **Santosh Kumar Puppala** ([github.com/Santoshkumarpuppala](https://github.com/Santoshkumarpuppala)), and everyone else who privately reported security vulnerabilities. We appreciate the time and care you took to share your findings and help make AbanteCart more secure.
 
+Thanks also to **timlight10** from the community forum for suggesting PDF import in the product CSV import, supporting its development with a donation, and testing it.
 
 # AbanteCart v1.4.4 — Release Notes
 
