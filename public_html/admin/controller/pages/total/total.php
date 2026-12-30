@@ -1,23 +1,23 @@
 <?php
 
-/*------------------------------------------------------------------------------
-  $Id$
-
-  AbanteCart, Ideal OpenSource Ecommerce Solution
-  http://www.AbanteCart.com
-
-  Copyright © 2011-2020 Belavier Commerce LLC
-
-  This source file is subject to Open Software License (OSL 3.0)
-  License details is bundled with this package in the file LICENSE.txt.
-  It is also available at this URL:
-  <http://www.opensource.org/licenses/OSL-3.0>
-
- UPGRADE NOTE:
-   Do not edit or add to this file if you wish to upgrade AbanteCart to newer
-   versions in the future. If you wish to customize AbanteCart for your
-   needs please refer to http://www.AbanteCart.com for more information.
-------------------------------------------------------------------------------*/
+/*
+ *   $Id$
+ *
+ *   AbanteCart, Ideal OpenSource Ecommerce Solution
+ *   http://www.AbanteCart.com
+ *
+ *   Copyright © 2011-2026 Belavier Commerce LLC
+ *
+ *   This source file is subject to Open Software License (OSL 3.0)
+ *   License details are bundled with this package in the file LICENSE.txt.
+ *   It is also available at this URL:
+ *   <http://www.opensource.org/licenses/OSL-3.0>
+ *
+ *  UPGRADE NOTE:
+ *    Do not edit or add to this file if you wish to upgrade AbanteCart to newer
+ *    versions in the future. If you wish to customize AbanteCart for your
+ *    needs, please refer to http://www.AbanteCart.com for more information.
+ */
 if (!defined('DIR_CORE') || !IS_ADMIN) {
     header('Location: static_pages/');
 }
@@ -35,12 +35,13 @@ class ControllerPagesTotalTotal extends AController
     {
         //init controller data
         $this->extensions->hk_InitData($this, __FUNCTION__);
-
+        $storeId = (int) $this->session->data['current_store_id'];
         $this->document->setTitle($this->language->get('heading_title'));
-        $this->loadModel('setting/setting');
+        /** @var ModelSettingSetting $mdl */
+        $mdl = $this->loadModel('setting/setting');
 
-        if ($this->request->is_POST() && ($this->_validate())) {
-            $this->model_setting_setting->editSetting('total', $this->request->post);
+        if ($this->request->is_POST() && $this->_validate()) {
+            $mdl->editSetting('total', $this->request->post, $storeId);
             $this->session->data['success'] = $this->language->get('text_success');
             $this->extensions->hk_ProcessData($this);
             redirect($this->html->getSecureURL('total/total'));
@@ -79,15 +80,16 @@ class ControllerPagesTotalTotal extends AController
             ]
         );
 
+        $settings = $mdl->getSetting('total', $storeId);
         foreach ($this->fields as $f) {
-            $this->data [$f] = $this->request->post [$f] ?? $this->config->get($f);
+            $this->data[$f] = $this->request->post[$f] ?? $settings[$f] ?? null;
         }
 
-        $this->data ['action'] = $this->html->getSecureURL('total/total');
+        $this->data['action'] = $this->html->getSecureURL('total/total');
         $this->data['cancel'] = $this->html->getSecureURL('extension/total');
-        $this->data ['heading_title'] = $this->language->get('text_edit').$this->language->get('text_total');
-        $this->data ['form_title'] = $this->language->get('heading_title');
-        $this->data ['update'] = $this->html->getSecureURL('listing_grid/total/update_field', '&id=total');
+        $this->data['heading_title'] = $this->language->get('text_edit') . $this->language->get('text_total');
+        $this->data['form_title'] = $this->language->get('heading_title');
+        $this->data['update'] = $this->html->getSecureURL('listing_grid/total/update_field', '&id=total');
 
         $form = new AForm ('HS');
         $form->setForm(
@@ -164,6 +166,8 @@ class ControllerPagesTotalTotal extends AController
             ]
         );
         $this->view->assign('help_url', $this->gen_help_url('edit_total'));
+        $this->data['list_url'] = $this->html->getSecureURL('extension/total');
+        $this->view->assign('form_store_switch', $this->html->getStoreSwitcher());
         $this->view->batchAssign($this->data);
         $this->processTemplate('pages/total/form.tpl');
 

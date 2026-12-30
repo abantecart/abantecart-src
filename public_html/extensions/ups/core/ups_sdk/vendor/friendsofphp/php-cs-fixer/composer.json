@@ -28,37 +28,37 @@
         "clue/ndjson-react": "^1.3",
         "composer/semver": "^3.4",
         "composer/xdebug-handler": "^3.0.5",
+        "ergebnis/agent-detector": "^1.2",
         "fidry/cpu-core-counter": "^1.3",
         "react/child-process": "^0.6.6",
         "react/event-loop": "^1.5",
         "react/socket": "^1.16",
         "react/stream": "^1.4",
-        "sebastian/diff": "^4.0.6 || ^5.1.1 || ^6.0.2 || ^7.0",
+        "sebastian/diff": "^4.0.6 || ^5.1.1 || ^6.0.2 || ^7.0 || ^8.0 || ^9.0",
         "symfony/console": "^5.4.47 || ^6.4.24 || ^7.0 || ^8.0",
         "symfony/event-dispatcher": "^5.4.45 || ^6.4.24 || ^7.0 || ^8.0",
         "symfony/filesystem": "^5.4.45 || ^6.4.24 || ^7.0 || ^8.0",
         "symfony/finder": "^5.4.45 || ^6.4.24 || ^7.0 || ^8.0",
         "symfony/options-resolver": "^5.4.45 || ^6.4.24 || ^7.0 || ^8.0",
-        "symfony/polyfill-mbstring": "^1.33",
-        "symfony/polyfill-php80": "^1.33",
-        "symfony/polyfill-php81": "^1.33",
-        "symfony/polyfill-php84": "^1.33",
+        "symfony/polyfill-mbstring": "^1.37",
+        "symfony/polyfill-php80": "^1.37",
+        "symfony/polyfill-php81": "^1.37",
+        "symfony/polyfill-php84": "^1.37",
         "symfony/process": "^5.4.47 || ^6.4.24 || ^7.2 || ^8.0",
         "symfony/stopwatch": "^5.4.45 || ^6.4.24 || ^7.0 || ^8.0"
     },
     "require-dev": {
-        "facile-it/paraunit": "^1.3.1 || ^2.7",
-        "infection/infection": "^0.32",
-        "justinrainbow/json-schema": "^6.6",
+        "facile-it/paraunit": "^1.3.1 || ^2.11.0",
+        "infection/infection": "^0.32.7",
+        "justinrainbow/json-schema": "^6.12.0",
         "keradus/cli-executor": "^2.3",
-        "mikey179/vfsstream": "^1.6.12",
-        "php-coveralls/php-coveralls": "^2.9",
-        "php-cs-fixer/phpunit-constraint-isidenticalstring": "^1.6",
-        "php-cs-fixer/phpunit-constraint-xmlmatchesxsd": "^1.6",
-        "phpunit/phpunit": "^9.6.31 || ^10.5.60 || ^11.5.48",
-        "symfony/polyfill-php85": "^1.33",
-        "symfony/var-dumper": "^5.4.48 || ^6.4.26 || ^7.4.0 || ^8.0",
-        "symfony/yaml": "^5.4.45 || ^6.4.30 || ^7.4.1 || ^8.0"
+        "php-coveralls/php-coveralls": "^2.9.1",
+        "php-cs-fixer/phpunit-constraint-isidenticalstring": "^1.8",
+        "php-cs-fixer/phpunit-constraint-xmlmatchesxsd": "^1.8",
+        "phpunit/phpunit": "^9.6.36 || ^10.5.64 || ^11.5.56 || ^12.5.35 || ^13.3.3",
+        "symfony/polyfill-php85": "^1.41",
+        "symfony/var-dumper": "^5.4.48 || ^6.4.45 || ^7.4.18 || ^8.1.7",
+        "symfony/yaml": "^5.4.53 || ^6.4.45 || ^7.4.18 || ^8.1.6"
     },
     "suggest": {
         "ext-dom": "For handling output formats in XML",
@@ -109,7 +109,10 @@
         ],
         "docs": "@php dev-tools/php-cs-fixer-internal docs",
         "infection": "@test:mutation",
-        "install-tools": "./dev-tools/install.sh",
+        "install-tools": [
+            "./dev-tools/install.sh",
+            "@composer install --working-dir=dev-tools"
+        ],
         "internal": "@php dev-tools/php-cs-fixer-internal",
         "mess-detector": "@php dev-tools/vendor/bin/phpmd . ansi dev-tools/mess-detector/phpmd.xml --exclude vendor/*,dev-tools/vendor/*,dev-tools/phpstan/*,tests/Fixtures/*",
         "normalize": [
@@ -159,7 +162,7 @@
         ],
         "test:coverage": [
             "Composer\\Config::disableProcessTimeout",
-            "@composer show facile-it/paraunit ^2 && (paraunit coverage --testsuite unit --pass-through=--exclude-group=covers-nothing) || (paraunit coverage --testsuite unit --exclude-group covers-nothing)"
+            "@composer show facile-it/paraunit ^2 && (paraunit coverage --testsuite unit --pass-through=--exclude-group=covers-nothing --pass-through=--do-not-fail-on-empty-test-suite) || (paraunit coverage --testsuite unit --exclude-group covers-nothing)"
         ],
         "test:integration": [
             "Composer\\Config::disableProcessTimeout",
@@ -171,7 +174,7 @@
         ],
         "test:short-open-tag": [
             "Composer\\Config::disableProcessTimeout",
-            "@php -d short_open_tag=1 ./vendor/bin/phpunit --do-not-cache-result --testsuite short-open-tag"
+            "@php -d short_open_tag=1 ./vendor/bin/phpunit --testsuite short-open-tag"
         ],
         "test:smoke": [
             "Composer\\Config::disableProcessTimeout",

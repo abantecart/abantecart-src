@@ -1359,17 +1359,18 @@ class ExtensionUtils
      */
     public function getSettings()
     {
+        $language = $this->registry->get('language');
+        $session = $this->registry->get('session');
         /** @var ModelSettingSetting $mdl */
         $mdl = $this->registry->get('load')->model('setting/setting');
         $settings = $mdl->getSetting($this->name, $this->store_id);
         $result = [];
-        $this->registry->get('session')->data['extension_required_fields'] = [];
+        $session->data['extension_required_fields'] = [];
         //add other settings items
         if (isset($this->config->settings->item)) {
             $i = 0;
             foreach ($this->config->settings->item as $item) {
                 //detect if a setting is serialized
-
                 $true_item_id = (string)$item['id'];
                 $value_key = substr($item['id'], -2);
                 $item['id'] = $value_key == '[]'
@@ -1389,7 +1390,7 @@ class ExtensionUtils
                 $result[$i]['name'] = (string)$true_item_id;
                 $result[$i]['value'] = $value;
 
-                //to use few datasources inside the same form-element such as html_template
+                //to use few data-sources inside the same form-element such as html_template
                 $result[$i]['data_source'] = (array)$item->variants->data_source;
                 $result[$i]['model_rt'] = (string)$item->variants->data_source->model_rt;
                 $result[$i]['method'] = (string)$item->variants->data_source->method;
@@ -1409,7 +1410,8 @@ class ExtensionUtils
                 if ($item->variants->item) {
                     foreach ($item->variants->item as $k) {
                         $k = (string)$k;
-                        $result[$i]['options'][$k] = $this->registry->get('language')->get($item['id'] . '_' . $k);
+                        $optText = $language->get($item['id'] . '_' . $k);
+                        $result[$i]['options'][$k] = $optText != $item['id'] . '_' . $k ? $optText : $k;
                     }
                 }
 
@@ -1421,7 +1423,7 @@ class ExtensionUtils
                 $type_attr = $item->type->attributes();
                 if ((string)$type_attr['required'] == 'true') {
                     $result[$i]['required'] = true;
-                    $this->registry->get('session')->data['extension_required_fields'][] = $result[$i]['name'];
+                    $session->data['extension_required_fields'][] = $result[$i]['name'];
                 }
                 if ((string)$type_attr['readonly'] == 'true') {
                     $result[$i]['attr'] .= ' readonly';

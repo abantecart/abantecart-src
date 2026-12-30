@@ -35,6 +35,16 @@ class RawMessage
         }
     }
 
+    public function __clone()
+    {
+        if (\is_resource($this->message)) {
+            $message = fopen('php://temp', 'w+');
+            rewind($this->message);
+            stream_copy_to_stream($this->message, $message);
+            $this->message = $message;
+        }
+    }
+
     public function toString(): string
     {
         if (\is_string($this->message)) {
@@ -67,7 +77,7 @@ class RawMessage
 
         if (\is_resource($this->message)) {
             rewind($this->message);
-            while ($line = fgets($this->message)) {
+            while (false !== $line = fgets($this->message)) {
                 yield $line;
             }
 

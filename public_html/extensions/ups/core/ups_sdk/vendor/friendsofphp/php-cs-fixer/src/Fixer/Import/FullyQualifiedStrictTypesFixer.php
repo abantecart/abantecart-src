@@ -25,6 +25,8 @@ use PhpCsFixer\FixerConfiguration\FixerOptionBuilder;
 use PhpCsFixer\FixerDefinition\CodeSample;
 use PhpCsFixer\FixerDefinition\FixerDefinition;
 use PhpCsFixer\FixerDefinition\FixerDefinitionInterface;
+use PhpCsFixer\FixerDefinition\VersionSpecification;
+use PhpCsFixer\FixerDefinition\VersionSpecificCodeSample;
 use PhpCsFixer\Preg;
 use PhpCsFixer\Tokenizer\Analyzer\Analysis\TypeAnalysis;
 use PhpCsFixer\Tokenizer\Analyzer\AttributeAnalyzer;
@@ -222,6 +224,21 @@ final class FullyQualifiedStrictTypesFixer extends AbstractFixer implements Conf
                         }
 
                         PHP,
+                    ['import_symbols' => true],
+                ),
+                new VersionSpecificCodeSample(
+                    <<<'PHP'
+                        <?php
+
+                        namespace Foo\Test;
+
+                        #[\Some\Attribute]
+                        class Foo
+                        {
+                        }
+
+                        PHP,
+                    new VersionSpecification(8_00_00),
                     ['import_symbols' => true],
                 ),
             ],
@@ -524,6 +541,7 @@ final class FullyQualifiedStrictTypesFixer extends AbstractFixer implements Conf
             }
 
             if ($i > 0) {
+                \assert(false !== strrpos($tmp, '\\'));
                 $tmp = substr($tmp, 0, strrpos($tmp, '\\'));
             }
         }
@@ -605,6 +623,7 @@ final class FullyQualifiedStrictTypesFixer extends AbstractFixer implements Conf
                         break;
                     }
 
+                    \assert(false !== strrpos($symbol, '\\'));
                     $symbol = substr($symbol, 0, strrpos($symbol, '\\'));
                 }
             }
@@ -702,7 +721,6 @@ final class FullyQualifiedStrictTypesFixer extends AbstractFixer implements Conf
                 return $type;
             }
 
-            /** @var non-empty-string $currentTypeValue */
             $shortTokens = $this->determineShortType($currentTypeValue, 'class', $uses, $namespaceName);
 
             if (null === $shortTokens) {

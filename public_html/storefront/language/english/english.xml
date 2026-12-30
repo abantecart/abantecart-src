@@ -266,6 +266,14 @@
 		<value><![CDATA[Notice: Maintenance mode is on.]]></value>
 	</definition>
 	<definition>
+		<key>text_system_check_notice</key>
+		<value><![CDATA[Notice: system checks are enabled, which affects application performance.]]></value>
+	</definition>
+	<definition>
+		<key>text_debug_notice</key>
+		<value><![CDATA[Notice: debug level 2 or greater is enabled, which affects application performance.]]></value>
+	</definition>
+	<definition>
 		<key>text_act_on_behalf</key>
 		<value><![CDATA[Notice: Impersonate mode for customer "%s" by "%s"]]></value>
 	</definition>
@@ -338,6 +346,10 @@
 		<value><![CDATA[Click to browse file]]></value>
 	</definition>
 	<definition>
+		<key>error_upload_max_file_size</key>
+		<value><![CDATA[File "{name}" ({size} KB) exceeds maximum allowed upload size of {maxSize} KB.]]></value>
+	</definition>
+	<definition>
 		<key>text_back_on_top</key>
 		<value><![CDATA[Back to top]]></value>
 	</definition>
@@ -372,5 +384,9 @@
 	<definition>
 		<key>warning_capslock</key>
 		<value><![CDATA[CapsLock is On!]]></value>
+	</definition>
+	<definition>
+		<key>text_best_match</key>
+		<value><![CDATA[Best Match]]></value>
 	</definition>
 </definitions>

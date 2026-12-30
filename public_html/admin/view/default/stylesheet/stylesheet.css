@@ -1,11 +1,22 @@
 /*
-AbanteCart admin main CSS stylesheet.css
+ *   $Id$
+ *
+ *   AbanteCart, Ideal OpenSource Ecommerce Solution
+ *   http://www.AbanteCart.com
+ *
+ *   Copyright © 2011-2026 Belavier Commerce LLC
+ *
+ *   This source file is subject to Open Software License (OSL 3.0)
+ *   License details are bundled with this package in the file LICENSE.txt.
+ *   It is also available at this URL:
+ *   <http://www.opensource.org/licenses/OSL-3.0>
+ *
+ *  UPGRADE NOTE:
+ *    Do not edit or add to this file if you wish to upgrade AbanteCart to newer
+ *    versions in the future. If you wish to customize AbanteCart for your
+ *    needs, please refer to http://www.AbanteCart.com for more information.
+ */
 
-Developers: Pavel Rojkov (projkov@abantecart.com)
-
-AbanteCart brand color styles: #064770 (dark blue) #F19013 (Orange)
-
-*/
 @import url('bootstrap.min.css');
 @import url('bootstrap.custom.css');
 @import url('jquery-ui/ui-lightness/jquery-ui-1.10.4.custom.min.css');
@@ -488,6 +499,11 @@ h1 a:hover, h2 a:hover, h3 a:hover {
     display: inline-block;
     left: 40px;
     position: absolute;
+    top: -6px;
+}
+.dropdown-menu-sm.pull-right:after {
+    right: 16px !important;
+    left: auto;
     top: -6px;
 }
 
@@ -3743,28 +3759,45 @@ blockquote p::after {
     max-width: 250px;
 }
 
-#layout_selector .dropdown-submenu {
+#layout_selector .dropdown-submenu,
+#logfile_selector .dropdown-submenu {
     position: relative;
 }
 
-#layout_selector .dropdown-submenu > .dropdown-menu {
+#layout_selector .dropdown-submenu > .dropdown-menu,
+#logfile_selector .dropdown-submenu > .dropdown-menu {
     top: 0;
     left: 100%;
     margin-top: -6px;
     margin-left: 0;
 }
 
-#layout_selector .dropdown-submenu:hover > .dropdown-menu {
+#layout_selector .dropdown-submenu:hover > .dropdown-menu,
+#logfile_selector .dropdown-submenu:hover > .dropdown-menu {
     display: block;
 }
 
-#layout_selector .dropdown-submenu a, #layout_selector button {
+#logfile_selector .dropdown-submenu > .dropdown-menu {
+    width: max-content;
+    max-height: 50vh;
+    overflow-x: hidden;
+    overflow-y: auto;
+}
+
+#logfile_selector .dropdown-submenu > .dropdown-menu a {
+    max-width: none;
+    white-space: nowrap;
+}
+
+#layout_selector .dropdown-submenu a, #layout_selector button,
+#logfile_selector .dropdown-submenu a {
     max-width: 300px;
     text-overflow: ellipsis;
     overflow: hidden;
 }
 
-#layout_selector .dropdown-submenu > a:after {
+#layout_selector .dropdown-submenu > a:after,
+#logfile_selector .dropdown-submenu > a:after {
     display: block;
     content: " ";
     float: right;
@@ -3778,7 +3811,8 @@ blockquote p::after {
     margin-right: -10px;
 }
 
-#layout_selector .dropdown-submenu:hover > a:after {
+#layout_selector .dropdown-submenu:hover > a:after,
+#logfile_selector .dropdown-submenu:hover > a:after {
     border-left-color: #fff;
 }
 
@@ -3792,7 +3826,9 @@ blockquote p::after {
 }
 
 #layout_selector .selected-parent a.d2d-dropdown,
-#layout_selector .disabled a {
+#layout_selector .disabled a,
+#logfile_selector .selected-parent a.d2d-dropdown,
+#logfile_selector .disabled a {
     background-color: #064770 !important;
     color: #fff !important;
 }
@@ -3826,4 +3862,20 @@ blockquote p::after {
     display: block;
     padding: 20px;
     background: #064770;
+}
+
+.product-dimensions-flex {
+    display: flex;
+    align-items: center;
+    flex-wrap: nowrap;
+    gap: 8px;
+}
+
+.product-dimensions-item {
+    flex: 0 0 auto;
+}
+
+.form-group .input-group label
+{
+    margin: 7px 0;
 }

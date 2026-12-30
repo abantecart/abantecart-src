@@ -73,12 +73,25 @@ class ControllerPagesToolBackup extends AController
             }
 
             if ($content) {
-                $this->cache->remove('*');
                 if ($file_type == 'sql') {
-                    $mdl->restore($content);
-                    $this->session->data['success'] = $this->language->get('text_success');
-                    redirect($this->html->getSecureURL('tool/backup'));
+                    if ($mdl->restore($content)) {
+                        $this->cache->remove('*');
+                        $this->session->data['success'] = $this->language->get('text_success');
+                        redirect($this->html->getSecureURL('tool/backup'));
+                    } else {
+                        $this->error['warning'] = $this->language->get('error_sql_restore')
+                            . '<br>' . implode(
+                                '<br>',
+                                array_map(
+                                    function ($e) {
+                                        return htmlspecialchars($e, ENT_QUOTES, 'UTF-8');
+                                    },
+                                    $mdl->errors
+                                )
+                            );
+                    }
                 } else {
+                    $this->cache->remove('*');
                     if ($mdl->load($content)) {
                         $this->session->data['success'] = $this->language->get('text_success_xml');
                         redirect($this->html->getSecureURL('tool/backup'));
@@ -262,6 +275,7 @@ class ControllerPagesToolBackup extends AController
             ]
         );
 
+        $this->data['can_restore'] = $this->canRestore();
         $form = new AForm('ST');
         $form->setForm(['form_name' => 'restore_form']);
         $this->data['restoreform']['id'] = 'restore_form';
@@ -334,6 +348,14 @@ class ControllerPagesToolBackup extends AController
 
     }
 
+    /**
+     * @return bool
+     */
+    protected function canRestore()
+    {
+        return $this->user->getUserGroupId() == 1;
+    }
+
     private function _validate()
     {
         if (!$this->user->canModify('tool/backup')) {
@@ -348,6 +370,11 @@ class ControllerPagesToolBackup extends AController
 
         if (!$this->request->post && !$this->request->files) {
             $this->error['warning'] = $this->language->get('error_nothing_to_do');
+        }
+
+        // sql restore can overwrite any table (including users), so it is allowed for Top Administrator only
+        if (isset($this->request->files['restore']) && !$this->canRestore()) {
+            $this->error['warning'] = $this->language->get('error_permission_restore');
         }
 
         if (has_value($this->request->post['do_backup'])) { // sign of a backup form

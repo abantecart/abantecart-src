@@ -4,19 +4,19 @@
 
 namespace Composer\Autoload;
 
-class ComposerStaticInitab8cb9e0671be1f0be64cf8f41d4b7bc
+class ComposerStaticInitcce621799e00b9b6a16bc474488eb8b9
 {
     public static $files = array (
         '6e3fae29631ef280660b3cdad06f25a8' => __DIR__ . '/..' . '/symfony/deprecation-contracts/function.php',
         'ad155f8f1cf0d418fe49e248db8c661b' => __DIR__ . '/..' . '/react/promise/src/functions_include.php',
         '0e6d7bf4a5811bfa5cf40c5ccd6fae6a' => __DIR__ . '/..' . '/symfony/polyfill-mbstring/bootstrap.php',
         '320cde22f66dd4f5d3fd621d3e88b98f' => __DIR__ . '/..' . '/symfony/polyfill-ctype/bootstrap.php',
+        'a4a119a56e50fbb293281d9a48007e0e' => __DIR__ . '/..' . '/symfony/polyfill-php80/bootstrap.php',
         '8825ede83f2f289127722d4e842cf7e8' => __DIR__ . '/..' . '/symfony/polyfill-intl-grapheme/bootstrap.php',
         'e69f7f6ee287b969198c3c9d6777bd38' => __DIR__ . '/..' . '/symfony/polyfill-intl-normalizer/bootstrap.php',
         '7b11c4dc42b3b3023073cb14e519683c' => __DIR__ . '/..' . '/ralouphie/getallheaders/src/getallheaders.php',
         'b6b991a57620e2fb6b2f66f03fe9ddc2' => __DIR__ . '/..' . '/symfony/string/Resources/functions.php',
         '6124b4c8570aa390c21fafd04a26c69f' => __DIR__ . '/..' . '/myclabs/deep-copy/src/DeepCopy/deep_copy.php',
-        'a4a119a56e50fbb293281d9a48007e0e' => __DIR__ . '/..' . '/symfony/polyfill-php80/bootstrap.php',
         '23c18046f52bef3eea034657bafda50f' => __DIR__ . '/..' . '/symfony/polyfill-php81/bootstrap.php',
         '662a729f963d39afe703c9d9b7ab4a8c' => __DIR__ . '/..' . '/symfony/polyfill-php83/bootstrap.php',
         '9d2b9fc6db0f153a0a149fefb182415e' => __DIR__ . '/..' . '/symfony/polyfill-php84/bootstrap.php',
@@ -31,25 +31,10 @@ class ComposerStaticInitab8cb9e0671be1f0be64cf8f41d4b7bc
         ),
         'U' => 
         array (
-            'UPS\\WorldEaseShipmentManagement\\' => 32,
-            'UPS\\UPSTrackAlert\\' => 18,
-            'UPS\\UPSTrackAlertEnhanced\\' => 26,
-            'UPS\\Tracking\\' => 13,
-            'UPS\\TimeInTransit\\' => 18,
             'UPS\\Shipping\\' => 13,
             'UPS\\Rating\\' => 11,
-            'UPS\\QuantumView\\' => 16,
-            'UPS\\PreNotification\\' => 20,
-            'UPS\\Pickup\\' => 11,
-            'UPS\\Paperless\\' => 14,
             'UPS\\OAuthClientCredentials\\' => 27,
             'UPS\\OAuthAuthCode\\' => 18,
-            'UPS\\Locator\\' => 12,
-            'UPS\\LandedCost\\' => 15,
-            'UPS\\GlobalCheckout\\' => 19,
-            'UPS\\DeliveryIntercept\\' => 22,
-            'UPS\\DeliveryDefense\\' => 20,
-            'UPS\\DangerousGoods\\' => 19,
             'UPS\\AddressValidation\\' => 22,
         ),
         'S' => 
@@ -108,6 +93,7 @@ class ComposerStaticInitab8cb9e0671be1f0be64cf8f41d4b7bc
         'E' => 
         array (
             'Evenement\\' => 10,
+            'Ergebnis\\AgentDetector\\' => 23,
         ),
         'D' => 
         array (
@@ -128,31 +114,6 @@ class ComposerStaticInitab8cb9e0671be1f0be64cf8f41d4b7bc
         array (
             0 => __DIR__ . '/..' . '/wikimedia/composer-merge-plugin/src',
         ),
-        'UPS\\WorldEaseShipmentManagement\\' => 
-        array (
-            0 => __DIR__ . '/../..' . '/WorldEaseShipmentManagement/src',
-            1 => __DIR__ . '/../..' . '/WorldEaseShipmentManagement/test',
-        ),
-        'UPS\\UPSTrackAlert\\' => 
-        array (
-            0 => __DIR__ . '/../..' . '/UPSTrackAlert/src',
-            1 => __DIR__ . '/../..' . '/UPSTrackAlert/test',
-        ),
-        'UPS\\UPSTrackAlertEnhanced\\' => 
-        array (
-            0 => __DIR__ . '/../..' . '/UPSTrackAlertEnhanced/src',
-            1 => __DIR__ . '/../..' . '/UPSTrackAlertEnhanced/test',
-        ),
-        'UPS\\Tracking\\' => 
-        array (
-            0 => __DIR__ . '/../..' . '/Tracking/src',
-            1 => __DIR__ . '/../..' . '/Tracking/test',
-        ),
-        'UPS\\TimeInTransit\\' => 
-        array (
-            0 => __DIR__ . '/../..' . '/TimeInTransit/src',
-            1 => __DIR__ . '/../..' . '/TimeInTransit/test',
-        ),
         'UPS\\Shipping\\' => 
         array (
             0 => __DIR__ . '/../..' . '/Shipping/src',
@@ -163,26 +124,6 @@ class ComposerStaticInitab8cb9e0671be1f0be64cf8f41d4b7bc
             0 => __DIR__ . '/../..' . '/Rating/src',
             1 => __DIR__ . '/../..' . '/Rating/test',
         ),
-        'UPS\\QuantumView\\' => 
-        array (
-            0 => __DIR__ . '/../..' . '/QuantumView/src',
-            1 => __DIR__ . '/../..' . '/QuantumView/test',
-        ),
-        'UPS\\PreNotification\\' => 
-        array (
-            0 => __DIR__ . '/../..' . '/PreNotification/src',
-            1 => __DIR__ . '/../..' . '/PreNotification/test',
-        ),
-        'UPS\\Pickup\\' => 
-        array (
-            0 => __DIR__ . '/../..' . '/Pickup/src',
-            1 => __DIR__ . '/../..' . '/Pickup/test',
-        ),
-        'UPS\\Paperless\\' => 
-        array (
-            0 => __DIR__ . '/../..' . '/Paperless/src',
-            1 => __DIR__ . '/../..' . '/Paperless/test',
-        ),
         'UPS\\OAuthClientCredentials\\' => 
         array (
             0 => __DIR__ . '/../..' . '/OAuthClientCredentials/src',
@@ -192,36 +133,6 @@ class ComposerStaticInitab8cb9e0671be1f0be64cf8f41d4b7bc
         array (
             0 => __DIR__ . '/../..' . '/OAuthAuthCode/src',
             1 => __DIR__ . '/../..' . '/OAuthAuthCode/test',
-        ),
-        'UPS\\Locator\\' => 
-        array (
-            0 => __DIR__ . '/../..' . '/Locator/src',
-            1 => __DIR__ . '/../..' . '/Locator/test',
-        ),
-        'UPS\\LandedCost\\' => 
-        array (
-            0 => __DIR__ . '/../..' . '/LandedCost/src',
-            1 => __DIR__ . '/../..' . '/LandedCost/test',
-        ),
-        'UPS\\GlobalCheckout\\' => 
-        array (
-            0 => __DIR__ . '/../..' . '/GlobalCheckout/src',
-            1 => __DIR__ . '/../..' . '/GlobalCheckout/test',
-        ),
-        'UPS\\DeliveryIntercept\\' => 
-        array (
-            0 => __DIR__ . '/../..' . '/DeliveryIntercept/src',
-            1 => __DIR__ . '/../..' . '/DeliveryIntercept/test',
-        ),
-        'UPS\\DeliveryDefense\\' => 
-        array (
-            0 => __DIR__ . '/../..' . '/DeliveryDefense/src',
-            1 => __DIR__ . '/../..' . '/DeliveryDefense/test',
-        ),
-        'UPS\\DangerousGoods\\' => 
-        array (
-            0 => __DIR__ . '/../..' . '/DangerousGoods/src',
-            1 => __DIR__ . '/../..' . '/DangerousGoods/test',
         ),
         'UPS\\AddressValidation\\' => 
         array (
@@ -384,6 +295,10 @@ class ComposerStaticInitab8cb9e0671be1f0be64cf8f41d4b7bc
         'Evenement\\' => 
         array (
             0 => __DIR__ . '/..' . '/evenement/evenement/src',
+        ),
+        'Ergebnis\\AgentDetector\\' => 
+        array (
+            0 => __DIR__ . '/..' . '/ergebnis/agent-detector/src',
         ),
         'Doctrine\\Instantiator\\' => 
         array (
@@ -776,6 +691,12 @@ class ComposerStaticInitab8cb9e0671be1f0be64cf8f41d4b7bc
         'PHPUnit\\Util\\Xml\\SuccessfulSchemaDetectionResult' => __DIR__ . '/..' . '/phpunit/phpunit/src/Util/Xml/SuccessfulSchemaDetectionResult.php',
         'PHPUnit\\Util\\Xml\\ValidationResult' => __DIR__ . '/..' . '/phpunit/phpunit/src/Util/Xml/ValidationResult.php',
         'PHPUnit\\Util\\Xml\\Validator' => __DIR__ . '/..' . '/phpunit/phpunit/src/Util/Xml/Validator.php',
+        'Pdo\\Dblib' => __DIR__ . '/..' . '/symfony/polyfill-php84/Resources/stubs/Pdo/Dblib.php',
+        'Pdo\\Firebird' => __DIR__ . '/..' . '/symfony/polyfill-php84/Resources/stubs/Pdo/Firebird.php',
+        'Pdo\\Mysql' => __DIR__ . '/..' . '/symfony/polyfill-php84/Resources/stubs/Pdo/Mysql.php',
+        'Pdo\\Odbc' => __DIR__ . '/..' . '/symfony/polyfill-php84/Resources/stubs/Pdo/Odbc.php',
+        'Pdo\\Pgsql' => __DIR__ . '/..' . '/symfony/polyfill-php84/Resources/stubs/Pdo/Pgsql.php',
+        'Pdo\\Sqlite' => __DIR__ . '/..' . '/symfony/polyfill-php84/Resources/stubs/Pdo/Sqlite.php',
         'PharIo\\Manifest\\Application' => __DIR__ . '/..' . '/phar-io/manifest/src/values/Application.php',
         'PharIo\\Manifest\\ApplicationName' => __DIR__ . '/..' . '/phar-io/manifest/src/values/ApplicationName.php',
         'PharIo\\Manifest\\Author' => __DIR__ . '/..' . '/phar-io/manifest/src/values/Author.php',
@@ -851,6 +772,7 @@ class ComposerStaticInitab8cb9e0671be1f0be64cf8f41d4b7bc
         'PhpToken' => __DIR__ . '/..' . '/symfony/polyfill-php80/Resources/stubs/PhpToken.php',
         'ReflectionConstant' => __DIR__ . '/..' . '/symfony/polyfill-php84/Resources/stubs/ReflectionConstant.php',
         'ReturnTypeWillChange' => __DIR__ . '/..' . '/symfony/polyfill-php81/Resources/stubs/ReturnTypeWillChange.php',
+        'RoundingMode' => __DIR__ . '/..' . '/symfony/polyfill-php84/Resources/stubs/RoundingMode.php',
         'SQLite3Exception' => __DIR__ . '/..' . '/symfony/polyfill-php83/Resources/stubs/SQLite3Exception.php',
         'SebastianBergmann\\CliParser\\AmbiguousOptionException' => __DIR__ . '/..' . '/sebastian/cli-parser/src/exceptions/AmbiguousOptionException.php',
         'SebastianBergmann\\CliParser\\Exception' => __DIR__ . '/..' . '/sebastian/cli-parser/src/exceptions/Exception.php',
@@ -1068,9 +990,9 @@ class ComposerStaticInitab8cb9e0671be1f0be64cf8f41d4b7bc
     public static function getInitializer(ClassLoader $loader)
     {
         return \Closure::bind(function () use ($loader) {
-            $loader->prefixLengthsPsr4 = ComposerStaticInitab8cb9e0671be1f0be64cf8f41d4b7bc::$prefixLengthsPsr4;
-            $loader->prefixDirsPsr4 = ComposerStaticInitab8cb9e0671be1f0be64cf8f41d4b7bc::$prefixDirsPsr4;
-            $loader->classMap = ComposerStaticInitab8cb9e0671be1f0be64cf8f41d4b7bc::$classMap;
+            $loader->prefixLengthsPsr4 = ComposerStaticInitcce621799e00b9b6a16bc474488eb8b9::$prefixLengthsPsr4;
+            $loader->prefixDirsPsr4 = ComposerStaticInitcce621799e00b9b6a16bc474488eb8b9::$prefixDirsPsr4;
+            $loader->classMap = ComposerStaticInitcce621799e00b9b6a16bc474488eb8b9::$classMap;
 
         }, null, ClassLoader::class);
     }

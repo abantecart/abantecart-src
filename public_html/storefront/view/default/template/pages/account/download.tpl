@@ -15,7 +15,7 @@ if ($error_warning) { ?>
 <div class="container-fluid">
     <?php foreach ($downloads as $download) { ?>
         <div class="col-12 p-3 d-flex flex-wrap align-content-stretch border mb-2">
-            <div class="text-nowrap fw-bold p-1"><?php echo $text_order; ?> &nbsp; <?php echo $download['order_id']; ?></div>
+            <div class="text-nowrap w-100 fw-bold p-1"><?php echo $text_order; ?> &nbsp; <?php echo $download['order_id']; ?></div>
             <div class="d-none d-sm-block text-center my-auto p-1">
                 <?php echo $download['thumbnail']['thumb_html']; ?>
             </div>

@@ -1,5 +1,4 @@
 <?php
-
 /*
  *   $Id$
  *
@@ -19,9 +18,9 @@
  *    needs, please refer to http://www.AbanteCart.com for more information.
  */
 
-/** @noinspection PhpMultipleClassDeclarationsInspection */
-
-/** @noinspection PhpUndefinedClassInspection */
+/** @noinspection PhpMultipleClassDeclarationsInspection
+ * @noinspection PhpUndefinedClassInspection
+ */
 
 use Symfony\Component\Mailer\Exception\TransportExceptionInterface;
 
@@ -40,10 +39,13 @@ class ModelSaleCustomer extends Model
      */
     public function addCustomer($data)
     {
+        //keep plain data for IM-fields update (it encrypts data by itself)
+        $plainData = $data;
         //encrypt customer data
         $key_sql = '';
         if ($this->dcrypt->active) {
             $data = $this->dcrypt->encrypt_data($data, 'customers');
+            $plainData['key_id'] = (int) $data['key_id'];
             $key_sql = ", key_id = '" . (int) $data['key_id'] . "'";
         }
         $salt_key = genToken(8);
@@ -72,7 +74,8 @@ class ModelSaleCustomer extends Model
             $this->saveCustomerNotificationSettings($customer_id, ['newsletter' => ['email' => 1]]);
         }
 
-        $this->editCustomerNotifications($customer_id, $data);
+        $this->editCustomerNotifications($customer_id, $plainData);
+        $this->cache->remove('customers');
         return $customer_id;
     }
 
@@ -108,20 +111,23 @@ class ModelSaleCustomer extends Model
             . $key_sql . ",
                 zone_id = '" . (int) $address['zone_id'] . "'"
         );
-        return (int) $this->db->getLastId();
+        $addressId = (int) $this->db->getLastId();
+        $this->cache->remove('customers');
+        return $addressId;
     }
 
     /**
-     * @param int $customer_id
+     * @param int $customerId
      * @param array $data
      *
      * @throws AException
      */
-    public function editCustomer($customer_id, $data)
+    public function editCustomer($customerId, $data)
     {
+        $customerId = (int) $customerId;
         //encrypt address data
         $key_sql = '';
-        $this->editCustomerNotifications($customer_id, $data);
+        $this->editCustomerNotifications($customerId, $data);
         if ($this->dcrypt->active) {
             $data = $this->dcrypt->encrypt_data($data, 'customers');
             $key_sql = ", key_id = '" . (int) $data['key_id'] . "'";
@@ -140,7 +146,7 @@ class ModelSaleCustomer extends Model
                 status = '" . (int) $data['status'] . "'"
             . $key_sql . ", 
                 approved = '" . (int) $data['approved'] . "'
-            WHERE customer_id = '" . $customer_id . "'"
+            WHERE customer_id = '" . $customerId . "'"
         );
 
         if ($data['password']) {
@@ -150,19 +156,20 @@ class ModelSaleCustomer extends Model
                 SET
                     salt = '" . $this->db->escape($salt_key) . "', 
                     password = '" . $this->db->escape(passwordHash($data['password'], $salt_key)) . "'
-                WHERE customer_id = '" . $customer_id . "'"
+                WHERE customer_id = '" . $customerId . "'"
             );
             //destroy all active sessions
             $customer = new ACustomer($this->registry);
-            $customer->deleteActiveSessionsByID($customer_id);
+            $customer->deleteActiveSessionsByID($customerId);
         }
 
         if (isset($data['newsletter'])) {
             //enable notification setting for newsletter via email
             $this->saveCustomerNotificationSettings(
-                $customer_id, ['newsletter' => ['email' => (int) $data['newsletter']]]
+                $customerId, ['newsletter' => ['email' => (int) $data['newsletter']]]
             );
         }
+        $this->cache->remove('customers');
     }
 
     /**
@@ -201,6 +208,7 @@ class ModelSaleCustomer extends Model
             . $key_sql . ",
                 zone_id = '" . (int) $address['zone_id'] . "'"
         );
+        $this->cache->remove('customers');
         return true;
     }
 
@@ -221,6 +229,7 @@ class ModelSaleCustomer extends Model
              WHERE customer_id = '" . (int) $customer_id . "' 
                 AND address_id = '" . (int) $address_id . "'"
         );
+        $this->cache->remove('customers');
         return true;
     }
 
@@ -234,51 +243,39 @@ class ModelSaleCustomer extends Model
      */
     public function editCustomerField($customer_id, $field, $value)
     {
+        $customer_id = (int) $customer_id;
+        $field = (string) $field;
         if (!$customer_id || !$field) {
             return false;
         }
 
-        $data = [
-            'loginname',
-            'firstname',
-            'lastname',
-            'email',
-            'telephone',
-            'fax',
-            'newsletter',
-            'customer_group_id',
-            'status',
-            'approved',
-        ];
-
-        //adds IM fields
-        //get only active IM drivers
-        $im_protocols = $this->im->getProtocols();
-        foreach ($im_protocols as $protocol) {
-            if (!in_array($protocol, $data)) {
-                $data[] = $protocol;
+        //password is stored as a salted hash. See below
+        if ($field != 'password') {
+            //allow to change only existing non-service columns
+            //(list of form fields can be extended by hooks, so do not hardcode it)
+            $protectedColumns = ['customer_id', 'salt', 'password', 'key_id', 'date_added', 'date_modified'];
+            if (in_array($field, $protectedColumns)
+                || !in_array($field, $this->getTableColumns('customers'), true)
+            ) {
+                return false;
             }
-        }
 
-        if (in_array($field, $data)) {
             if ($this->dcrypt->active && in_array($field, $this->dcrypt->getEncryptedFields("customers"))) {
                 //check key_id to use
                 $query_key = $this->db->query(
                     "SELECT key_id
                      FROM " . $this->db->table("customers") . "
-                     WHERE customer_id = '" . (int) $customer_id . "'"
+                     WHERE customer_id = '" . $customer_id . "'"
                 );
-                $key_id = $query_key->rows[0]['key_id'];
+                $key_id = (int) ($query_key->row['key_id'] ?? 0);
                 $value = $this->dcrypt->encrypt_field($value, $key_id);
             }
-        }
-        $this->db->query(
-            "UPDATE " . $this->db->table("customers") . "
-            SET " . $field . " = '" . $this->db->escape($value) . "'
-            WHERE customer_id = '" . (int) $customer_id . "'"
-        );
-
-        if ($field == 'password') {
+            $this->db->query(
+                "UPDATE " . $this->db->table("customers") . "
+                SET `" . $field . "` = '" . $this->db->escape($value) . "'
+                WHERE customer_id = '" . $customer_id . "'"
+            );
+        } else {
             $salt_key = genToken(8);
             $this->db->query(
                 "UPDATE " . $this->db->table("customers") . "
@@ -291,58 +288,54 @@ class ModelSaleCustomer extends Model
         if ($field == 'newsletter') {
             $this->saveCustomerNotificationSettings($customer_id, ['newsletter' => ['email' => (int) $value]]);
         }
+        $this->cache->remove('customers');
         return true;
     }
 
-    public function editCustomerNotifications($customer_id, $data)
+    public function editCustomerNotifications($customerId, $data)
     {
-        if (!$data || !$customer_id) {
+        $customerId = (int) $customerId;
+        if (!$data || !$customerId) {
             return false;
         }
 
+        //NOTE: $data must contain plain (not encrypted) values!
         $upd = [];
-        //get only active IM drivers
-        $im_protocols = $this->im->getProtocols();
-        foreach ($im_protocols as $protocol) {
-            if (isset($data[$protocol])) {
-                $upd[$protocol] =
-                    "`" . $this->db->escape($protocol) . "` = '" . $this->db->escape($data[$protocol]) . "'";
+        //get only active IM drivers which have a column in the customers table
+        $columns = $this->getTableColumns('customers');
+        foreach ($this->im->getProtocols() as $protocol) {
+            if (isset($data[$protocol]) && in_array($protocol, $columns, true)) {
+                $upd[$protocol] = $data[$protocol];
             }
         }
-
-        //get all columns
-        $sql = "SELECT COLUMN_NAME
-                FROM INFORMATION_SCHEMA.COLUMNS
-                WHERE TABLE_SCHEMA = '" . DB_DATABASE . "' 
-                    AND TABLE_NAME = '" . $this->db->table("customers") . "'";
-        $result = $this->db->query($sql);
-        $columns = [];
-        foreach ($result->rows as $row) {
-            $columns[] = $row['COLUMN_NAME'];
+        if (!$upd) {
+            return true;
         }
 
-        //remove not IM data
-        $diff = array_diff($im_protocols, $columns);
-        foreach ($diff as $k) {
-            unset($data[$k]);
-        }
-
-        $key_sql = '';
         if ($this->dcrypt->active) {
-            $data = $this->dcrypt->encrypt_data($data, 'customers');
-            $key_sql = ", key_id = '" . (int) $data['key_id'] . "'";
+            //use the same key as customer record (default key if not set)
+            $upd['key_id'] = (int) ($data['key_id'] ?? 0);
+            //encrypts only encrypted fields and sets actual key_id
+            $upd = $this->dcrypt->encrypt_data($upd, 'customers');
+            $upd['key_id'] = (int) $upd['key_id'];
         }
 
-        $sql = "UPDATE " . $this->db->table('customers') . "
-                SET " . implode(', ', $upd) . "\n"
-            . $key_sql .
-            " WHERE customer_id = '" . (int) $customer_id . "'";
-        $this->db->query($sql);
+        $update = [];
+        foreach ($upd as $k => $v) {
+            $update[] = "`" . $k . "` = '" . $this->db->escape($v) . "'";
+        }
+        $this->db->query(
+            "UPDATE " . $this->db->table('customers') . "
+            SET " . implode(', ', $update) . "
+            WHERE customer_id = '" . $customerId . "'"
+        );
+        $this->cache->remove('customers');
         return true;
     }
 
     public function saveCustomerNotificationSettings($customer_id, $settings = [])
     {
+        $customer_id = (int) $customer_id;
         if (!$customer_id) {
             return null;
         }
@@ -380,6 +373,7 @@ class ModelSaleCustomer extends Model
                     $this->db->query($sql);
                 }
             }
+            $this->cache->remove('customers');
         }
         return true;
     }
@@ -398,6 +392,7 @@ class ModelSaleCustomer extends Model
                 SET address_id = '" . (int) $default_address_id . "'
                 WHERE customer_id = '" . (int) $customer_id . "'"
             );
+            $this->cache->remove('customers');
         }
     }
 
@@ -406,38 +401,62 @@ class ModelSaleCustomer extends Model
      * @param string $field_name
      * @param mixed $value
      *
+     * @return bool
      * @throws AException
      */
     public function editAddressField($address_id, $field_name, $value)
     {
-        $data = [
-            'firstname',
-            'lastname',
-            'company',
-            'address_1',
-            'address_2',
-            'city',
-            'postcode',
-            'country_id',
-            'zone_id',
-        ];
-        if (in_array($field_name, $data)) {
-            if ($this->dcrypt->active && in_array($field_name, $this->dcrypt->getEncryptedFields("addresses"))) {
-                //check key_id to use
-                $query_key = $this->db->query(
-                    "SELECT key_id
-                    FROM " . $this->db->table("addresses") . "
-                    WHERE customer_id = '" . (int) $address_id . "'"
-                );
-                $key_id = $query_key->rows[0]['key_id'];
-                $value = $this->dcrypt->encrypt_field($value, $key_id);
-            }
+        $address_id = (int) $address_id;
+        $field_name = (string) $field_name;
+        //allow to change only existing non-service columns
+        $protectedColumns = ['address_id', 'customer_id', 'key_id', 'date_added', 'date_modified'];
+        if (!$address_id
+            || in_array($field_name, $protectedColumns)
+            || !in_array($field_name, $this->getTableColumns('addresses'), true)
+        ) {
+            return false;
+        }
+
+        if ($this->dcrypt->active && in_array($field_name, $this->dcrypt->getEncryptedFields("addresses"))) {
+            //check key_id to use
+            $query_key = $this->db->query(
+                "SELECT key_id
+                FROM " . $this->db->table("addresses") . "
+                WHERE address_id = '" . $address_id . "'"
+            );
+            $key_id = (int) ($query_key->row['key_id'] ?? 0);
+            $value = $this->dcrypt->encrypt_field($value, $key_id);
         }
         $this->db->query(
             "UPDATE " . $this->db->table("addresses") . "
-          SET " . $field_name . " = '" . $this->db->escape($value) . "'
-          WHERE address_id = '" . (int) $address_id . "'"
+             SET `" . $field_name . "` = '" . $this->db->escape($value) . "'
+             WHERE address_id = '" . $address_id . "'"
         );
+        $this->cache->remove('customers');
+        return true;
+    }
+
+    /**
+     * Returns list of column names of the given table (without prefix)
+     *
+     * @param string $table
+     *
+     * @return array
+     * @throws AException
+     */
+    protected function getTableColumns(string $table)
+    {
+        static $columns = [];
+        if (!isset($columns[$table])) {
+            $result = $this->db->query(
+                "SELECT COLUMN_NAME
+                FROM INFORMATION_SCHEMA.COLUMNS
+                WHERE TABLE_SCHEMA = '" . $this->db->escape(DB_DATABASE) . "'
+                    AND TABLE_NAME = '" . $this->db->escape($this->db->table($table)) . "'"
+            );
+            $columns[$table] = array_column($result->rows, 'COLUMN_NAME');
+        }
+        return $columns[$table];
     }
 
     /**
@@ -448,6 +467,11 @@ class ModelSaleCustomer extends Model
      */
     public function getAddressesByCustomerId($customer_id)
     {
+        $cacheKey = 'customers.admin.addresses_by_customer_id.' . (int) $customer_id;
+        $address_data = $this->cache->pull($cacheKey);
+        if ($address_data !== false) {
+            return $address_data;
+        }
         $address_data = [];
         $query = $this->db->query(
             "SELECT *
@@ -485,6 +509,7 @@ class ModelSaleCustomer extends Model
                 ]
             );
         }
+        $this->cache->push($cacheKey, $address_data);
         return $address_data;
     }
 
@@ -507,6 +532,7 @@ class ModelSaleCustomer extends Model
             "DELETE FROM " . $this->db->table("customer_notifications") . " 
             WHERE customer_id = '" . (int) $customer_id . "'"
         );
+        $this->cache->remove('customers');
     }
 
     /**
@@ -517,18 +543,30 @@ class ModelSaleCustomer extends Model
      */
     public function getCustomer($customer_id)
     {
-        $query = $this->db->query(
-            "SELECT DISTINCT *,
-            (SELECT COUNT(order_id)
+        $cacheKey = 'customers.admin.' . (int) $customer_id;
+        $output = $this->cache->pull($cacheKey);
+        if ($output === false) {
+            $query = $this->db->query(
+                "SELECT DISTINCT *
+               FROM " . $this->db->table("customers") . "
+               WHERE customer_id = '" . (int) $customer_id . "'"
+            );
+
+            $output = $this->dcrypt->decrypt_data($query->row, 'customers');
+            $output['ext_fields'] = $output['ext_fields'] ? json_decode($output['ext_fields'], true) : [];
+            $this->cache->push($cacheKey, $output);
+        }
+
+        //orders count is not cached because orders are changed outside the customers model
+        if (!empty($output['customer_id'])) {
+            $query = $this->db->query(
+                "SELECT COUNT(order_id) as orders_count
                 FROM " . $this->db->table("orders") . "
                 WHERE customer_id = '" . (int) $customer_id . "'
-                    AND order_status_id>0) as orders_count
-           FROM " . $this->db->table("customers") . "
-           WHERE customer_id = '" . (int) $customer_id . "'"
-        );
-
-        $output = $this->dcrypt->decrypt_data($query->row, 'customers');
-        $output['ext_fields'] = $output['ext_fields'] ? json_decode($output['ext_fields'], true) : [];
+                    AND order_status_id>0"
+            );
+            $output['orders_count'] = $query->row['orders_count'];
+        }
         return $output;
     }
 
@@ -552,7 +590,7 @@ class ModelSaleCustomer extends Model
      */
     public function getCustomers($data = [], $mode = 'default')
     {
-        if ($mode == 'total_only' && !$this->dcrypt->active) {
+        if ($mode == 'total_only') {
             $sql = "SELECT COUNT(*) as total ";
         } else {
             $sql = "SELECT " . $this->db->getSqlCalcTotalRows() . " 
@@ -566,7 +604,7 @@ class ModelSaleCustomer extends Model
                         WHERE c.customer_id = o.customer_id AND o.order_status_id>0) as orders_count";
         }
 
-        if ($this->dcrypt->active) {
+        if ($this->dcrypt->active && $mode != 'total_only') {
             $sql .= ", c.key_id ";
         }
 
@@ -600,25 +638,32 @@ class ModelSaleCustomer extends Model
             $whereArr[] = "c.lastname LIKE '" . $this->db->escape($filter['lastname'], true) . "%' ";
         }
         //select differently if encrypted
+        $byEmail = trim((string) ($filter['email'] ?? ''));
+        //fields which values are encrypted cannot be filtered by sql. See filtering after query below
+        $encryptedFields = $this->dcrypt->active ? $this->dcrypt->getEncryptedFields('customers') : [];
+        $postFilterFields = [];
+        foreach (['telephone', 'sms'] as $fName) {
+            if (!isset($filter[$fName]) || !has_value($filter[$fName])) {
+                continue;
+            }
+            if (in_array($fName, $encryptedFields)) {
+                $postFilterFields[$fName] = $filter[$fName];
+            } else {
+                $whereArr[] = "c." . $fName . " LIKE '%" . $this->db->escape($filter[$fName], true) . "%' ";
+            }
+        }
         if (!$this->dcrypt->active) {
-            if (isset($filter['email']) && has_value($filter['email'])) {
-                $whereArr[] = "c.email LIKE '%" . $this->db->escape($filter['email'], true) . "%' ";
-            }
-            if (isset($filter['telephone']) && has_value($filter['telephone'])) {
-                $whereArr[] = "c.telephone LIKE '%" . $this->db->escape($filter['telephone'], true) . "%' ";
-            }
-            if (isset($filter['sms']) && has_value($filter['sms'])) {
-                $whereArr[] = "c.sms LIKE '%" . $this->db->escape($filter['sms'], true) . "%' ";
+            if ($byEmail) {
+                $whereArr[] = "c.email LIKE '%" . $this->db->escape($byEmail, true) . "%' ";
             }
         } //if encryption enabled
         else {
-            $email = trim($filter['email']);
             //if we do not require login name, this means email is loginname and we can search by it
-            if ($email
+            if ($byEmail
                 && !$this->config->get('prevent_email_as_login')
                 && !in_array('loginname', $this->dcrypt->getEncryptedFields('customers'))
             ) {
-                $whereArr[] = "c.loginname LIKE '%" . $this->db->escape($email, true) . "%' ";
+                $whereArr[] = "c.loginname LIKE '%" . $this->db->escape($byEmail, true) . "%' ";
             }
         }
 
@@ -684,9 +729,15 @@ class ModelSaleCustomer extends Model
         }
 
         //If for total, we're done building the query
-        if ($mode == 'total_only' && !$this->dcrypt->active) {
-            $query = $this->db->query($sql);
-            return $query->row['total'];
+        if ($mode == 'total_only') {
+            $cacheKey = 'customers.admin.total.' . md5($sql);
+            $total = $this->cache->pull($cacheKey);
+            if ($total === false) {
+                $query = $this->db->query($sql);
+                $total = (int) $query->row['total'];
+                $this->cache->push($cacheKey, $total);
+            }
+            return $total;
         }
 
         $sort_data = array_merge(
@@ -708,46 +759,50 @@ class ModelSaleCustomer extends Model
 
         //Total calculation for encrypted mode
         // NOTE: Performance slowdown might be noticed or larger search results
-        if ($mode != 'total_only') {
-            $sql .= " ORDER BY " . ($sort_data[$data['sort']] ? : 'name');
-            if (isset($data['order']) && (strtoupper($data['order']) == 'DESC')) {
-                $sql .= " DESC";
-            } else {
-                $sql .= " ASC";
-            }
+        $sql .= " ORDER BY " . ($sort_data[$data['sort']] ? : 'name');
+        if (isset($data['order']) && (strtoupper($data['order']) == 'DESC')) {
+            $sql .= " DESC";
+        } else {
+            $sql .= " ASC";
+        }
 
-            if (isset($data['start']) || isset($data['limit'])) {
-                if ($data['start'] < 0) {
-                    $data['start'] = 0;
-                }
-                if ($data['limit'] < 1) {
-                    $data['limit'] = 20;
-                }
-                $sql .= " LIMIT " . (int) $data['start'] . "," . (int) $data['limit'];
+        if (isset($data['start']) || isset($data['limit'])) {
+            if ($data['start'] < 0) {
+                $data['start'] = 0;
+            }
+            if ($data['limit'] < 1) {
+                $data['limit'] = 20;
+            }
+            $sql .= " LIMIT " . (int) $data['start'] . "," . (int) $data['limit'];
+        }
+
+        //do not cache results with orders count, because orders are changed outside the customers model
+        $cacheKey = '';
+        if ($mode != 'default') {
+            $cacheKey = 'customers.admin.list.'
+                . md5($sql . var_export([$mode, $filter['telephone'] ?? null, $filter['sms'] ?? null], true));
+            $result_rows = $this->cache->pull($cacheKey);
+            if ($result_rows !== false) {
+                return $result_rows;
             }
         }
 
         $query = $this->db->query($sql);
         $result_rows = $query->rows;
-
-        if ($this->dcrypt->active) {
-            if (isset($filter['telephone']) && has_value($filter['telephone'])) {
-                $result_rows = $this->_filter_by_encrypted_field($result_rows, 'telephone', $filter['telephone']);
-            }
-            if (isset($filter['sms']) && has_value($filter['sms'])) {
-                $result_rows = $this->_filter_by_encrypted_field($result_rows, 'sms', $filter['sms']);
-            }
-        }
-
-        if ($mode == 'total_only') {
-            //we get here only if in data encryption mode
-            return count($result_rows);
-        }
-        //finally, decrypt data and return result
+        //call it right after main query, because found_rows() relates to the last executed query
         $totalRows = $this->db->getTotalNumRows();
+
+        foreach ($postFilterFields as $fName => $fValue) {
+            $result_rows = $this->_filter_by_encrypted_field($result_rows, $fName, $fValue);
+        }
+
+        //finally, decrypt data and return result
         for ($i = 0; $i < count($result_rows); $i++) {
             $result_rows[$i] = $this->dcrypt->decrypt_data($result_rows[$i], 'customers');
             $result_rows[$i]['total_num_rows'] = $totalRows;
+        }
+        if ($cacheKey) {
+            $this->cache->push($cacheKey, $result_rows);
         }
 
         return $result_rows;
@@ -761,7 +816,7 @@ class ModelSaleCustomer extends Model
      * @return array
      * @throws AException
      */
-    private function _filter_by_encrypted_field($data, $field, $value)
+    private function _filter_by_encrypted_field(array $data, string $field, $value)
     {
         if (!count($data)) {
             return [];
@@ -769,32 +824,31 @@ class ModelSaleCustomer extends Model
         if (!has_value($field) || !has_value($value)) {
             return $data;
         }
-        $result_rows = [];
-        foreach ($data as $result) {
-            if ($this->dcrypt->active) {
-                $f_value = $this->dcrypt->decrypt_field($result[$field], $result['key_id']);
-            } else {
-                $f_value = $result[$field];
-            }
-            if (!(strpos(strtolower($f_value), strtolower($value)) === false)) {
-                $result_rows[] = $result;
+        $output = [];
+        foreach ($data as $row) {
+            $fValue = $this->dcrypt->active
+                ? $this->dcrypt->decrypt_field($row[$field], (int) ($row['key_id'] ?? 0))
+                : $row[$field];
+            if (str_contains(mb_strtolower((string) $fValue), mb_strtolower((string) $value))) {
+                $output[] = $row;
             }
         }
-        return $result_rows;
+        return $output;
     }
 
     /**
-     * @param int $customer_id
+     * @param int $customerId
      *
      * @throws AException
      */
-    public function approve($customer_id)
+    public function approve($customerId)
     {
         $this->db->query(
             "UPDATE " . $this->db->table("customers") . "
             SET approved = '1'
-                WHERE customer_id = '" . (int) $customer_id . "'"
+            WHERE customer_id = '" . (int) $customerId . "'"
         );
+        $this->cache->remove('customers');
     }
 
     /**
@@ -807,17 +861,22 @@ class ModelSaleCustomer extends Model
         if (isset($this->session->data['current_store_id']) && has_value($this->session->data['current_store_id'])) {
             $store_based = " AND store_id = " . (int) $this->session->data['current_store_id'];
         }
-        $query = $this->db->query(
-            "SELECT *
-            FROM " . $this->db->table("customers") . "
-            WHERE newsletter = '1' " . $store_based . "
-            ORDER BY firstname, lastname, email"
-        );
-        $result_rows = [];
-        foreach ($query->rows as $row) {
-            $result_rows[] = $this->dcrypt->decrypt_data($row, 'customers');
+        $cacheKey = 'customers.admin.by_newsletter.' . md5($store_based);
+        $output = $this->cache->pull($cacheKey);
+        if ($output === false) {
+            $query = $this->db->query(
+                "SELECT *
+                FROM " . $this->db->table("customers") . "
+                WHERE newsletter = '1' " . $store_based . "
+                ORDER BY firstname, lastname, email"
+            );
+            $output = [];
+            foreach ($query->rows as $row) {
+                $output[] = $this->dcrypt->decrypt_data($row, 'customers');
+            }
+            $this->cache->push($cacheKey, $output);
         }
-        return $result_rows;
+        return $output;
     }
 
     /**
@@ -834,18 +893,26 @@ class ModelSaleCustomer extends Model
         }
 
         if ($keyword) {
-            $query = $this->db->query(
-                "SELECT *
-                FROM " . $this->db->table("customers") . "
-                WHERE LCASE(CONCAT(firstname, ' ', lastname)) LIKE '%" . $this->db->escape(strtolower($keyword), true) . "%'
-                     OR LCASE(email) LIKE '%" . $this->db->escape(strtolower($keyword), true) . "%' " . $store_based . "
-                ORDER BY firstname, lastname, email"
-            );
-            $result_rows = [];
-            foreach ($query->rows as $row) {
-                $result_rows[] = $this->dcrypt->decrypt_data($row, 'customers');
+            $cacheKey = 'customers.admin.by_keyword.' . md5(var_export([$keyword, $store_based], true));
+            $output = $this->cache->pull($cacheKey);
+            if ($output === false) {
+                $query = $this->db->query(
+                    "SELECT *
+                    FROM " . $this->db->table("customers") . "
+                    WHERE LCASE(CONCAT(firstname, ' ', lastname)) LIKE '%" . $this->db->escape(
+                        strtolower($keyword), true
+                    ) . "%'
+                         OR LCASE(email) LIKE '%" . $this->db->escape(strtolower($keyword), true) . "%' " . $store_based
+                    . "
+                    ORDER BY firstname, lastname, email"
+                );
+                $output = [];
+                foreach ($query->rows as $row) {
+                    $output[] = $this->dcrypt->decrypt_data($row, 'customers');
+                }
+                $this->cache->push($cacheKey, $output);
             }
-            return $result_rows;
+            return $output;
         } else {
             return [];
         }
@@ -876,10 +943,15 @@ class ModelSaleCustomer extends Model
             $sql .= implode(' OR ', $where) . $store_based;
             $sql .= " ORDER BY firstname, lastname, email";
 
-            $query = $this->db->query($sql);
-            $result_rows = [];
-            foreach ($query->rows as $row) {
-                $result_rows[] = $this->dcrypt->decrypt_data($row, 'customers');
+            $cacheKey = 'customers.admin.by_emails.' . md5($sql);
+            $result_rows = $this->cache->pull($cacheKey);
+            if ($result_rows === false) {
+                $query = $this->db->query($sql);
+                $result_rows = [];
+                foreach ($query->rows as $row) {
+                    $result_rows[] = $this->dcrypt->decrypt_data($row, 'customers');
+                }
+                $this->cache->push($cacheKey, $result_rows);
             }
             return $result_rows;
         } else {
@@ -925,45 +997,54 @@ class ModelSaleCustomer extends Model
      */
     public function getAddresses($customer_id)
     {
-        $query = $this->db->query(
-            "SELECT *
-            FROM " . $this->db->table("addresses") . "
-            WHERE customer_id = '" . (int) $customer_id . "'"
-        );
-        $result_rows = [];
-        foreach ($query->rows as $row) {
-            $result_rows[] = $this->dcrypt->decrypt_data($row, 'addresses');
+        $cacheKey = 'customers.admin.addresses.' . (int) $customer_id;
+        $result_rows = $this->cache->pull($cacheKey);
+        if ($result_rows === false) {
+            $query = $this->db->query(
+                "SELECT *
+                FROM " . $this->db->table("addresses") . "
+                WHERE customer_id = '" . (int) $customer_id . "'"
+            );
+            $result_rows = [];
+            foreach ($query->rows as $row) {
+                $result_rows[] = $this->dcrypt->decrypt_data($row, 'addresses');
+            }
+            $this->cache->push($cacheKey, $result_rows);
         }
         return $result_rows;
     }
 
     /**
      * @param string $loginname
-     * @param string $customer_id
+     * @param int $customer_id
      *
      * @return bool
      * @throws AException
      */
-    public function is_unique_loginname($loginname, $customer_id = '')
+    public function is_unique_loginname(string $loginname, $customer_id = 0)
     {
         if (empty($loginname)) {
             return false;
         }
         //exclude given customer from checking
+        $customer_id = (int) $customer_id;
         $not_current_customer = '';
-        if (has_value($customer_id)) {
-            $not_current_customer = "AND customer_id <> '$customer_id'";
+        if ($customer_id) {
+            $not_current_customer = "AND customer_id <> '" . $customer_id . "'";
         }
-        $query = $this->db->query(
-            "SELECT COUNT(*) AS total
-           FROM " . $this->db->table("customers") . "
-           WHERE LOWER(`loginname`) = LOWER('" . $loginname . "') " . $not_current_customer
-        );
-        if ($query->row['total'] > 0) {
-            return false;
-        } else {
-            return true;
+        $cacheKey = 'customers.admin.total_by_loginname.' . md5(var_export([$loginname, $customer_id], true));
+        $total = $this->cache->pull($cacheKey);
+        if ($total === false) {
+            //do not use LIKE here: "_" is a wildcard and allowed in login names
+            $query = $this->db->query(
+                "SELECT COUNT(*) AS total
+               FROM " . $this->db->table("customers") . "
+               WHERE LOWER(loginname) = LOWER('" . $this->db->escape($loginname) . "') " . $not_current_customer
+            );
+            $total = (int) $query->row['total'];
+            $this->cache->push($cacheKey, $total);
         }
+        return !($total > 0);
     }
 
     /**
@@ -972,12 +1053,18 @@ class ModelSaleCustomer extends Model
      */
     public function getTotalCustomersAwaitingApproval()
     {
-        $query = $this->db->query(
-            "SELECT COUNT(*) AS total
-           FROM " . $this->db->table("customers") . "
-           WHERE approved = '0'"
-        );
-        return $query->row['total'];
+        $cacheKey = 'customers.admin.total_awaiting_approval';
+        $total = $this->cache->pull($cacheKey);
+        if ($total === false) {
+            $query = $this->db->query(
+                "SELECT COUNT(*) AS total
+               FROM " . $this->db->table("customers") . "
+               WHERE approved = '0'"
+            );
+            $total = (int) $query->row['total'];
+            $this->cache->push($cacheKey, $total);
+        }
+        return $total;
     }
 
     /**
@@ -988,12 +1075,18 @@ class ModelSaleCustomer extends Model
      */
     public function getTotalAddressesByCustomerId($customer_id)
     {
-        $query = $this->db->query(
-            "SELECT COUNT(*) AS total
-            FROM " . $this->db->table("addresses") . "
-            WHERE customer_id = '" . (int) $customer_id . "'"
-        );
-        return $query->row['total'];
+        $cacheKey = 'customers.admin.total_addresses_by_customer_id.' . (int) $customer_id;
+        $total = $this->cache->pull($cacheKey);
+        if ($total === false) {
+            $query = $this->db->query(
+                "SELECT COUNT(*) AS total
+                FROM " . $this->db->table("addresses") . "
+                WHERE customer_id = '" . (int) $customer_id . "'"
+            );
+            $total = (int) $query->row['total'];
+            $this->cache->push($cacheKey, $total);
+        }
+        return $total;
     }
 
     /**
@@ -1004,12 +1097,18 @@ class ModelSaleCustomer extends Model
      */
     public function getTotalAddressesByCountryId($country_id)
     {
-        $query = $this->db->query(
-            "SELECT COUNT(*) AS total
-            FROM " . $this->db->table("addresses") . "
-            WHERE country_id = '" . (int) $country_id . "'"
-        );
-        return (int) $query->row['total'];
+        $cacheKey = 'customers.admin.total_addresses_by_country_id.' . (int) $country_id;
+        $total = $this->cache->pull($cacheKey);
+        if ($total === false) {
+            $query = $this->db->query(
+                "SELECT COUNT(*) AS total
+                FROM " . $this->db->table("addresses") . "
+                WHERE country_id = '" . (int) $country_id . "'"
+            );
+            $total = (int) $query->row['total'];
+            $this->cache->push($cacheKey, $total);
+        }
+        return $total;
     }
 
     /**
@@ -1020,12 +1119,18 @@ class ModelSaleCustomer extends Model
      */
     public function getTotalAddressesByZoneId($zone_id)
     {
-        $query = $this->db->query(
-            "SELECT COUNT(*) AS total
-            FROM " . $this->db->table("addresses") . "
-            WHERE zone_id = '" . (int) $zone_id . "'"
-        );
-        return (int) $query->row['total'];
+        $cacheKey = 'customers.admin.total_addresses_by_zone_id.' . (int) $zone_id;
+        $total = $this->cache->pull($cacheKey);
+        if ($total === false) {
+            $query = $this->db->query(
+                "SELECT COUNT(*) AS total
+                FROM " . $this->db->table("addresses") . "
+                WHERE zone_id = '" . (int) $zone_id . "'"
+            );
+            $total = (int) $query->row['total'];
+            $this->cache->push($cacheKey, $total);
+        }
+        return $total;
     }
 
     /**
@@ -1036,12 +1141,18 @@ class ModelSaleCustomer extends Model
      */
     public function getTotalCustomersByCustomerGroupId($customer_group_id)
     {
-        $query = $this->db->query(
-            "SELECT COUNT(*) AS total
-           FROM " . $this->db->table("customers") . "
-           WHERE customer_group_id = '" . (int) $customer_group_id . "'"
-        );
-        return (int) $query->row['total'];
+        $cacheKey = 'customers.admin.total_by_customer_group_id.' . (int) $customer_group_id;
+        $total = $this->cache->pull($cacheKey);
+        if ($total === false) {
+            $query = $this->db->query(
+                "SELECT COUNT(*) AS total
+               FROM " . $this->db->table("customers") . "
+               WHERE customer_group_id = '" . (int) $customer_group_id . "'"
+            );
+            $total = (int) $query->row['total'];
+            $this->cache->push($cacheKey, $total);
+        }
+        return $total;
     }
 
     /**
@@ -1127,14 +1238,19 @@ class ModelSaleCustomer extends Model
      */
     public function getSubscribersCustomerGroupId()
     {
-        $query = $this->db->query(
-            "SELECT customer_group_id
-                                    FROM `" . $this->db->table("customer_groups") . "`
-                                    WHERE `name` = 'Newsletter Subscribers'
-                                    LIMIT 0,1"
-        );
-        return !$query->row['customer_group_id'] ? (int) $this->config->get('config_customer_group_id')
-            : (int) $query->row['customer_group_id'];
+        $cacheKey = 'customers.admin.subscribers_customer_group_id';
+        $groupId = $this->cache->pull($cacheKey);
+        if ($groupId === false) {
+            $query = $this->db->query(
+                "SELECT customer_group_id
+                FROM `" . $this->db->table("customer_groups") . "`
+                WHERE `name` = 'Newsletter Subscribers'
+                LIMIT 0,1"
+            );
+            $groupId = (int) $query->row['customer_group_id'];
+            $this->cache->push($cacheKey, $groupId);
+        }
+        return $groupId ? : (int) $this->config->get('config_customer_group_id');
     }
 
     /**
@@ -1145,12 +1261,19 @@ class ModelSaleCustomer extends Model
      */
     public function isSubscriber($customer_id)
     {
-        $sql = "SELECT * 
-                FROM `" . $this->db->table("customers") . "`
-                WHERE customer_id = " . (int) $customer_id . " 
-                    AND customer_group_id = '" . $this->getSubscribersCustomerGroupId() . "'";
-        $result = $this->db->query($sql);
-        return (bool) $result->num_rows;
+        $cacheKey = 'customers.admin.is_subscriber.' . (int) $customer_id;
+        $output = $this->cache->pull($cacheKey);
+        if ($output === false) {
+            $sql = "SELECT customer_id
+                    FROM `" . $this->db->table("customers") . "`
+                    WHERE customer_id = " . (int) $customer_id . " 
+                        AND customer_group_id = '" . $this->getSubscribersCustomerGroupId() . "'";
+            $result = $this->db->query($sql);
+            //cache stores integer because boolean false means "no cache"
+            $output = (int) $result->num_rows;
+            $this->cache->push($cacheKey, $output);
+        }
+        return (bool) $output;
     }
 
     /**

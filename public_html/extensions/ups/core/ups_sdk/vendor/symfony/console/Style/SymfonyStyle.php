@@ -95,7 +95,7 @@ class SymfonyStyle extends OutputStyle
     public function listing(array $elements): void
     {
         $this->autoPrependText();
-        $elements = array_map(fn ($element) => \sprintf(' * %s', $element), $elements);
+        $elements = array_map(static fn ($element) => \sprintf(' * %s', $element), $elements);
 
         $this->writeln($elements);
         $this->newLine();
@@ -310,10 +310,15 @@ class SymfonyStyle extends OutputStyle
             if ($this->output instanceof ConsoleSectionOutput) {
                 // add the new line of the `return` to submit the input to ConsoleSectionOutput, because ConsoleSectionOutput is holding all it's lines.
                 // this is relevant when a `ConsoleSectionOutput::clear` is called.
+                // the section already renders the prompt as a whole line, so an extra
+                // newLine() here would leave a doubled blank line below the answer; only
+                // keep the buffer in sync so autoPrependBlock() spaces the next block.
                 $this->output->addNewLineOfInputSubmit();
+                $this->writeBuffer("\n\n");
+            } else {
+                $this->newLine();
+                $this->writeBuffer("\n");
             }
-            $this->newLine();
-            $this->bufferedOutput->write("\n");
         }
 
         return $answer;
@@ -346,7 +351,7 @@ class SymfonyStyle extends OutputStyle
     public function newLine(int $count = 1): void
     {
         parent::newLine($count);
-        $this->bufferedOutput->write(str_repeat("\n", $count));
+        $this->writeBuffer(str_repeat("\n", $count));
     }
 
     /**
@@ -412,9 +417,9 @@ class SymfonyStyle extends OutputStyle
         }
     }
 
-    private function writeBuffer(string $message, bool $newLine, int $type): void
+    private function writeBuffer(string $message, bool $newLine = false, int $type = self::OUTPUT_NORMAL): void
     {
-        // We need to know if the last chars are PHP_EOL
+        $this->bufferedOutput->setVerbosity($this->output->getVerbosity());
         $this->bufferedOutput->write($message, $newLine, $type);
     }
 
@@ -437,12 +442,14 @@ class SymfonyStyle extends OutputStyle
                 $message = OutputFormatter::escape($message);
             }
 
+            $message = str_replace("\r\n", "\n", $message);
+
             $lines = array_merge(
                 $lines,
-                explode(\PHP_EOL, $outputWrapper->wrap(
+                explode("\n", $outputWrapper->wrap(
                     $message,
                     $this->lineLength - $prefixLength - $indentLength,
-                    \PHP_EOL
+                    "\n"
                 ))
             );
 
@@ -467,7 +474,7 @@ class SymfonyStyle extends OutputStyle
             $line .= str_repeat(' ', max($this->lineLength - Helper::width(Helper::removeDecoration($this->getFormatter(), $line)), 0));
 
             if ($style) {
-                $line = \sprintf('<%s>%s</>', $style, $line);
+                $line = \sprintf('<%s>%s</>', $style, OutputFormatter::escapeTrailingBackslash($line));
             }
         }
 

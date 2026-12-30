@@ -186,9 +186,8 @@ class ControllerPagesProductSearch extends AController
                         $rating = $this->config->get('display_reviews')
                             ? $this->model_catalog_review->getAverageRating($productId)
                             : false;
-                        $special = false;
+                        $special = $specialNum = false;
                         $discount = $promotion->getProductDiscount($productId);
-
                         if ($discount) {
                             $priceNum = $discount;
                         } else {
@@ -229,7 +228,7 @@ class ControllerPagesProductSearch extends AController
                         $track_stock = false;
                         $in_stock = false;
                         $no_stock_text = $this->language->get('text_out_of_stock');
-                        $stock_checkout = $result['stock_checkout'] === ''
+                        $stock_checkout = (string)$result['stock_checkout'] === ''
                             ? $this->config->get('config_stock_checkout')
                             : $result['stock_checkout'];
                         $total_quantity = 0;

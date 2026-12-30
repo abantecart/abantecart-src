@@ -147,10 +147,7 @@ class ArgvInput extends Input
         $name = substr($token, 2);
 
         if (false !== $pos = strpos($name, '=')) {
-            if ('' === $value = substr($name, $pos + 1)) {
-                array_unshift($this->parsed, $value);
-            }
-            $this->addLongOption(substr($name, 0, $pos), $value);
+            $this->addLongOption(substr($name, 0, $pos), substr($name, $pos + 1));
         } else {
             $this->addLongOption($name, null);
         }
@@ -184,7 +181,7 @@ class ArgvInput extends Input
                 unset($all[$key]);
             }
 
-            if (\count($all)) {
+            if ($all) {
                 if ($symfonyCommandName) {
                     $message = \sprintf('Too many arguments to "%s" command, expected arguments "%s".', $symfonyCommandName, implode('" "', array_keys($all)));
                 } else {
@@ -241,7 +238,7 @@ class ArgvInput extends Input
             throw new RuntimeException(\sprintf('The "--%s" option does not accept a value.', $name));
         }
 
-        if (\in_array($value, ['', null], true) && $option->acceptValue() && \count($this->parsed)) {
+        if (null === $value && $option->acceptValue() && $this->parsed) {
             // if option accepts an optional or mandatory argument
             // let's see if there is one provided
             $next = array_shift($this->parsed);
@@ -271,6 +268,13 @@ class ArgvInput extends Input
 
     public function getFirstArgument(): ?string
     {
+        $position = $this->getFirstArgumentPosition();
+
+        return null === $position ? null : $this->tokens[$position];
+    }
+
+    private function getFirstArgumentPosition(): ?int
+    {
         $isOption = false;
         foreach ($this->tokens as $i => $token) {
             if ($token && '-' === $token[0]) {
@@ -295,7 +299,7 @@ class ArgvInput extends Input
                 continue;
             }
 
-            return $token;
+            return $i;
         }
 
         return null;
@@ -328,7 +332,7 @@ class ArgvInput extends Input
         $values = (array) $values;
         $tokens = $this->tokens;
 
-        while (0 < \count($tokens)) {
+        while ($tokens) {
             $token = array_shift($tokens);
             if ($onlyParams && '--' === $token) {
                 return $default;
@@ -364,20 +368,9 @@ class ArgvInput extends Input
             return $this->tokens;
         }
 
-        $parameters = [];
-        $keep = false;
-        foreach ($this->tokens as $value) {
-            if (!$keep && $value === $this->getFirstArgument()) {
-                $keep = true;
+        $position = $this->getFirstArgumentPosition();
 
-                continue;
-            }
-            if ($keep) {
-                $parameters[] = $value;
-            }
-        }
-
-        return $parameters;
+        return null === $position ? [] : \array_slice($this->tokens, $position + 1);
     }
 
     /**

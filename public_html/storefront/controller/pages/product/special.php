@@ -21,6 +21,7 @@
 /** @noinspection PhpUnused */
 
 /** @noinspection PhpMultipleClassDeclarationsInspection */
+
 class ControllerPagesProductSpecial extends AController
 {
     public function __construct(Registry $registry, $instance_id, $controller, $parent_controller = '')
@@ -66,37 +67,33 @@ class ControllerPagesProductSpecial extends AController
         $pMdl = $this->loadModel('catalog/product');
         $promotion = new APromotion();
 
-        $product_total = $promotion->getTotalProductSpecials();
-
-        if ($product_total) {
+        $results = $pMdl->getProductSpecials(
+            $sort,
+            $order,
+            ($page - 1) * $limit,
+            $limit
+        );
+        if ($results[0]['total_num_rows']) {
             $this->loadModel('catalog/review');
             $this->loadModel('tool/seo_url');
             $this->loadModel('tool/image');
 
             $this->data['button_add_to_cart'] = $this->language->get('button_add_to_cart');
-            $results = $pMdl->getSpecialProducts(
-                [
-                    'sort'  => $sort,
-                    'order' => $order,
-                    'start' => ($page - 1) * $limit,
-                    'limit' => $limit,
-                ]
-            );
 
-            $product_ids = array_column($results, 'product_id');
+            $productIds = array_column($results, 'product_id');
 
             //Format product data specific for confirmation page
             $resource = new AResource('image');
-            $thumbnails = $product_ids
+            $thumbnails = $productIds
                 ? $resource->getMainThumbList(
                     'products',
-                    $product_ids,
+                    $productIds,
                     $this->config->get('config_image_product_width'),
                     $this->config->get('config_image_product_height')
                 )
                 : [];
 
-            $stock_info = $pMdl->getProductsStockInfo($product_ids);
+            $stock_info = $pMdl->getProductsStockInfo($productIds);
             foreach ($results as $result) {
                 $productId = $result['product_id'];
                 $thumbnail = $thumbnails[$productId];
@@ -145,7 +142,7 @@ class ControllerPagesProductSpecial extends AController
                 $in_stock = false;
                 $no_stock_text = $this->language->get('text_out_of_stock');
                 $total_quantity = 0;
-                $stock_checkout = $result['stock_checkout'] === ''
+                $stock_checkout = (string) $result['stock_checkout'] === ''
                     ? $this->config->get('config_stock_checkout')
                     : $result['stock_checkout'];
                 if ($stock_info[$productId]['subtract']) {
@@ -233,7 +230,7 @@ class ControllerPagesProductSpecial extends AController
                     'name'       => 'pagination',
                     'text'       => $this->language->get('text_pagination'),
                     'text_limit' => $this->language->get('text_per_page'),
-                    'total'      => $product_total,
+                    'total'      => (int) $results[0]['total_num_rows'],
                     'page'       => $page,
                     'limit'      => $limit,
                     'url'        => $pagination_url,

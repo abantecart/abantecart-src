@@ -200,11 +200,13 @@ class Finder implements \IteratorAggregate, \Countable
     }
 
     /**
-     * Adds tests that file contents must match.
+     * Adds tests that file contents must match. If multiple patterns are given,
+     * files only need to match at least one of them.
      *
      * Strings or PCRE patterns can be used:
      *
      *     $finder->contains('Lorem ipsum')
+     *     $finder->contains(['Lorem', 'ipsum']) // matches files containing "Lorem", or "ipsum", or both
      *     $finder->contains('/Lorem ipsum/i')
      *     $finder->contains(['dolor', '/ipsum/i'])
      *
@@ -222,11 +224,13 @@ class Finder implements \IteratorAggregate, \Countable
     }
 
     /**
-     * Adds tests that file contents must not match.
+     * Adds tests that file contents must not match. If multiple patterns are given,
+     * files are excluded as soon as they match any of them.
      *
      * Strings or PCRE patterns can be used:
      *
      *     $finder->notContains('Lorem ipsum')
+     *     $finder->notContains(['Lorem', 'ipsum']) // excludes files containing "Lorem", or "ipsum", or both
      *     $finder->notContains('/Lorem ipsum/i')
      *     $finder->notContains(['lorem', '/dolor/i'])
      *
@@ -756,6 +760,7 @@ class Finder implements \IteratorAggregate, \Countable
 
         $minDepth = 0;
         $maxDepth = \PHP_INT_MAX;
+        $excludedDepths = [];
 
         foreach ($this->depths as $comparator) {
             switch ($comparator->getOperator()) {
@@ -770,6 +775,9 @@ class Finder implements \IteratorAggregate, \Countable
                     break;
                 case '<=':
                     $maxDepth = $comparator->getTarget();
+                    break;
+                case '!=':
+                    $excludedDepths[] = $comparator;
                     break;
                 default:
                     $minDepth = $maxDepth = $comparator->getTarget();
@@ -788,10 +796,15 @@ class Finder implements \IteratorAggregate, \Countable
             $iterator = new ExcludeDirectoryFilterIterator($iterator, $exclude);
         }
 
-        $iterator = new \RecursiveIteratorIterator($iterator, \RecursiveIteratorIterator::SELF_FIRST);
+        $depthIterator = new \RecursiveIteratorIterator($iterator, \RecursiveIteratorIterator::SELF_FIRST);
+        $iterator = $depthIterator;
 
         if ($minDepth > 0 || $maxDepth < \PHP_INT_MAX) {
-            $iterator = new DepthRangeFilterIterator($iterator, $minDepth, $maxDepth);
+            $iterator = new DepthRangeFilterIterator($depthIterator, $minDepth, $maxDepth);
+        }
+
+        foreach ($excludedDepths as $comparator) {
+            $iterator = new \CallbackFilterIterator($iterator, static fn () => $comparator->test($depthIterator->getDepth()));
         }
 
         if ($this->mode) {
@@ -832,7 +845,7 @@ class Finder implements \IteratorAggregate, \Countable
     /**
      * Normalizes given directory names by removing trailing slashes.
      *
-     * Excluding: (s)ftp:// or ssh2.(s)ftp:// wrapper
+     * Excluding: stream wrapper schemes such as ftp:// or s3://
      */
     private function normalizeDir(string $dir): string
     {
@@ -842,7 +855,7 @@ class Finder implements \IteratorAggregate, \Countable
 
         $dir = rtrim($dir, '/'.\DIRECTORY_SEPARATOR);
 
-        if (preg_match('#^(ssh2\.)?s?ftp://#', $dir)) {
+        if (preg_match('#^[a-zA-Z][a-zA-Z0-9.+-]*://#', $dir)) {
             $dir .= '/';
         }
 

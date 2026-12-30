@@ -1,0 +1,5 @@
+{
+    "require": {
+        "shipstream/fedex-rest-sdk": "^1.6"
+    }
+}

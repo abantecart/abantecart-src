@@ -68,6 +68,10 @@ class APConfigSettingRequestModel
      */
     public $amountToMarkForReview;
     /**
+     * @var boolean Ignore threshold when Vendor Charged Tax is zero
+     */
+    public $ignoreThresholdWhenVCTZero;
+    /**
      * @var float The Variance For Ignore
      */
     public $varianceForIgnore;
@@ -154,6 +158,10 @@ class APConfigSettingSuccessResponseModel
      * @var float The Amount Threshold To Mark Transaction For Manual Review
      */
     public $amountToMarkForReview;
+    /**
+     * @var boolean Ignore threshold when Vendor Charged Tax is zero
+     */
+    public $ignoreThresholdWhenVCTZero;
     /**
      * @var float The Variance For Ignore
      */
@@ -243,6 +251,69 @@ class AccountConfigurationModel
     public $createdDate;
     /**
      * @var int The User ID of the user who created this record.
+     */
+    public $createdUserId;
+    /**
+     * @var string The date/time when this record was last modified.
+     */
+    public $modifiedDate;
+    /**
+     * @var int The user ID of the user who last modified this record.
+     */
+    public $modifiedUserId;
+}
+/**
+ * A currency-rounding-rule model controls how AvaTax rounds calculated tax for a given
+ * account and currency.
+ *  
+ * Each rule is effective-dated: it applies to transactions whose tax date falls within the
+ * `effDate`/`endDate` window. When no account-specific rule applies for a currency on a
+ * transaction's tax date, the tax engine uses standard decimal precision (no rounding).
+ *  
+ * An account may hold several rules for the same currency, and their windows may overlap: for a
+ * given tax date the rule with the latest `effDate` whose window contains that date applies, so
+ * adding a later-dated rule supersedes an earlier one. Two rules sharing a `currencyCode` and
+ * `effDate` are ambiguous and are rejected.
+ *  
+ * A rule can only be created for a currency that already has an Avalara system default (see
+ * the `ListCurrencyRoundingRuleDefaults` definitions API). The rounding method is fixed
+ * (rounds halves away from zero) and is an internal implementation detail, not exposed here;
+ * `precision` - `0` for the whole currency unit, or `2` for standard decimal cents - is the
+ * only control over the rounding behavior.
+ * Swagger Name: AvaTaxClient
+ */
+class AccountCurrencyRoundingRuleModel
+{
+    /**
+     * @var int A unique ID number representing this currency rounding rule.
+     */
+    public $id;
+    /**
+     * @var int The ID number of the account that owns this currency rounding rule.
+     */
+    public $accountId;
+    /**
+     * @var string The three-character ISO 4217 currency code this rule applies to, for example `INR`, `TWD`, or `JPY`.
+     */
+    public $currencyCode;
+    /**
+     * @var int The number of decimal places the tax is rounded to: `0` for the whole currency unit, or  `2` for standard decimal cents. This is the only control over the rounding method.
+     */
+    public $precision;
+    /**
+     * @var string The first tax date, inclusive, for which this rule applies.
+     */
+    public $effDate;
+    /**
+     * @var string The last tax date, inclusive, for which this rule applies. If omitted, the rule applies  through `9998-12-31`; a later date is also stored as `9998-12-31`.
+     */
+    public $endDate;
+    /**
+     * @var string The date when this record was created.
+     */
+    public $createdDate;
+    /**
+     * @var int The user ID of the user who created this record.
      */
     public $createdUserId;
     /**
@@ -1724,72 +1795,6 @@ class BulkLockTransactionResult
     public $numberOfRecords;
 }
 /**
- * Individual cache information
- * Swagger Name: AvaTaxClient
- */
-class CacheInfo
-{
-    /**
-     * @var string Name of the cache
-     */
-    public $name;
-    /**
-     * @var int Memory size of the cache in bytes
-     */
-    public $memorySizeBytes;
-    /**
-     * @var float Memory size of the cache in megabytes
-     */
-    public $memorySizeMB;
-    /**
-     * @var float Memory size of the cache in GB
-     */
-    public $memorySizeGB;
-    /**
-     * @var int Number of items in the cache
-     */
-    public $itemCount;
-    /**
-     * @var boolean Whether the cache is currently loaded
-     */
-    public $isLoaded;
-    /**
-     * @var string Time when the cache was last refreshed
-     */
-    public $lastRefreshTime;
-    /**
-     * @var string Duration of the last cache refresh operation
-     */
-    public $lastRefreshDuration;
-}
-/**
- * Cache memory usage details
- * Swagger Name: AvaTaxClient
- */
-class CacheMemoryUsage
-{
-    /**
-     * @var object Dictionary of cache information indexed by cache name
-     */
-    public $caches;
-    /**
-     * @var int Total memory used by all caches in bytes
-     */
-    public $totalCacheMemory;
-    /**
-     * @var float Total memory used by all caches in GB
-     */
-    public $totalCacheMemoryGB;
-    /**
-     * @var int Total number of caches monitored
-     */
-    public $totalCacheCount;
-    /**
-     * @var string Timestamp when the cache memory usage was collected
-     */
-    public $timestamp;
-}
-/**
  * Represents an invitation for a customer to use CertExpress to self-report their own certificates.
  * This invitation is delivered by your choice of method, or you can present a hyperlink to the user
  * directly in your connector. Your customer will be redirected to https://app.certexpress.com/ where
@@ -1920,6 +1925,148 @@ class CertificateInvalidReasonModel
     public $systemCode;
 }
 /**
+ * A job associated with a certificate.
+ *  
+ * Used as both the input shape on certificate POST/PUT (only `id` and the nested
+ * Avalara.AvaTax.AccountServices.Models.v2.CertificateJobModel.phases ids are required to link existing jobs/phases/tasks to the certificate)
+ * and the response shape on certificate GET endpoints when `jobs` is requested via
+ * `$include`. Use `$include=jobs.phases` or `$include=jobs.tasks` on GET to
+ * additionally populate the nested Avalara.AvaTax.AccountServices.Models.v2.CertificateJobModel.phases collection and the tasks under each phase.
+ * Swagger Name: AvaTaxClient
+ */
+class CertificateJobModel
+{
+    /**
+     * @var boolean Indicates whether this job was explicitly linked to the certificate.  Populated by CertCapture on GET responses; ignored on POST/PUT.
+     */
+    public $isExplicit;
+    /**
+     * @var boolean Indicates whether this is a direct association.  Populated by CertCapture on GET responses; ignored on POST/PUT.
+     */
+    public $isDirect;
+    /**
+     * @var int The unique ID of this job. Required on POST/PUT to link an existing job to the certificate.
+     */
+    public $id;
+    /**
+     * @var string The name of this job. Populated by CertCapture on GET responses; ignored on POST/PUT  (the job is identified by Avalara.AvaTax.AccountServices.Models.v2.CertificateJobModel.id).
+     */
+    public $name;
+    /**
+     * @var string The job number. Populated by CertCapture on GET responses; ignored on POST/PUT  (the job is identified by Avalara.AvaTax.AccountServices.Models.v2.CertificateJobModel.id).
+     */
+    public $jobNumber;
+    /**
+     * @var string The name of the exposure zone associated with this job. Populated by CertCapture on  GET responses; ignored on POST/PUT.
+     */
+    public $exposureZoneName;
+    /**
+     * @var JobPhaseModel[] The nested list of phases for this job (each phase containing its own tasks).     On GET, populated by CertCapture only when `$include=jobs.phases` or  `$include=jobs.tasks` is requested; null otherwise. On POST/PUT, supply the  phase / task `id` values to link them to the certificate alongside the job.
+     */
+    public $phases;
+}
+/**
+ * Represents a valid jurisdiction that can be linked to a certificate.
+ *  
+ * This model is returned by the `ListJurisdictions` API, which lists the jurisdictions
+ * that are valid for a given exposure zone and exemption tax code. The returned
+ * jurisdictions can then be used to add valid jurisdictions to a certificate.
+ * Swagger Name: AvaTaxClient
+ */
+class CertificateJurisdictionListModel
+{
+    /**
+     * @var string The code identifying the jurisdiction.
+     */
+    public $code;
+    /**
+     * @var string The name of the jurisdiction.
+     */
+    public $name;
+    /**
+     * @var string The type of the jurisdiction (e.g., Special, State, County, City).
+     */
+    public $type;
+    /**
+     * @var string The region (for example, the two-letter state or province abbreviation) where  this jurisdiction applies.
+     */
+    public $region;
+    /**
+     * @var string The ISO country code for this jurisdiction.
+     */
+    public $country;
+    /**
+     * @var string The customer usage type (entity use code) associated with this jurisdiction.
+     */
+    public $customerUsageType;
+}
+/**
+ * Represents a jurisdiction associated with a certificate.
+ * A certificate can be linked to one or more jurisdictions indicating the tax
+ * authority regions where the certificate applies.
+ * Swagger Name: AvaTaxClient
+ */
+class CertificateJurisdictionModel
+{
+    /**
+     * @var int Unique ID number
+     */
+    public $id;
+    /**
+     * @var string The type of the jurisdiction (e.g., State, County, City).
+     */
+    public $type;
+    /**
+     * @var string The name of the jurisdiction.
+     */
+    public $name;
+    /**
+     * @var string The FIPS code or identifier for the jurisdiction.
+     */
+    public $code;
+    /**
+     * @var boolean Whether sales-tax exemption applies for this jurisdiction. Default `true`.  Set `false` to opt the jurisdiction out of the sales-tax validator while  keeping any `taxTypeMappings` rows in scope.
+     */
+    public $isSalesTaxApplicable;
+    /**
+     * @var CertificateJurisdictionTaxMappingModel[] List of multi-tax mapping rows attached to this jurisdiction. Each row references  a TPS tax-type / sub-tax-type combination sourced from `GET /v2/tax-types`.
+     */
+    public $taxTypeMappings;
+}
+/**
+ * Represents one multi-tax mapping row attached to a certificate jurisdiction.
+ * Each row references a TPS tax-type / sub-tax-type combination that the
+ * certificate is exempt for.
+ * Swagger Name: AvaTaxClient
+ */
+class CertificateJurisdictionTaxMappingModel
+{
+    /**
+     * @var int Unique ID number of this mapping row.
+     */
+    public $id;
+    /**
+     * @var int TPS surrogate identifier for the tax type.
+     */
+    public $taxTypeId;
+    /**
+     * @var string TPS label for the tax type (e.g. `"Automotive"`).
+     */
+    public $taxType;
+    /**
+     * @var int TPS surrogate identifier for the sub-tax type.
+     */
+    public $subTaxTypeId;
+    /**
+     * @var string TPS label for the sub-tax type.
+     */
+    public $subTaxType;
+    /**
+     * @var int TPS `taxTypeMappingId`. Used as the diff key on PUT.
+     */
+    public $sourceMappingId;
+}
+/**
  * The certificate log for a customer. This is exposed in the URL's `$includes`.
  * Swagger Name: AvaTaxClient
  */
@@ -2048,6 +2195,14 @@ class CertificateModel
      */
     public $exposureZone;
     /**
+     * @var string The name of the exposure zone where this certificate is valid.  This is a computed property for filtering purposes.
+     */
+    public $exposureZoneName;
+    /**
+     * @var CertificateJurisdictionModel[] A list of jurisdictions associated with this certificate, indicating the tax authority  regions where the certificate applies. A certificate can have one or more jurisdictions.     You can fetch this data by specifying `$include=jurisdictions` when calling a certificate fetch API.     This collection itself is not filterable; use the sub-fields `jurisdictions.type_id`,  `jurisdictions.name`, or `jurisdictions.code` (exposed via the computed properties below)  to filter certificates by jurisdiction.
+     */
+    public $jurisdictions;
+    /**
      * @var CertificateAttributeModel[] A list of certificate attributes that apply to this certificate.     You can fetch this data by specifying `$include=attributes` when calling a certificate fetch API.
      */
     public $attributes;
@@ -2056,7 +2211,7 @@ class CertificateModel
      */
     public $histories;
     /**
-     * @var CustomerJobModel[] A list of jobs for this certificate.     You can fetch this data by specifying `$include=jobs` when calling a certificate fetch API.
+     * @var CertificateJobModel[] The jobs (and their phases / tasks) associated with this certificate.     On POST / PUT: supply the `id` of each existing job — and optionally nested phase /  task `id`s — to link them to this certificate. All other fields on each entry  (`name`, `jobNumber`, `isExplicit`, etc.) are server-computed and ignored  on input.     On GET: populated when `$include=jobs` is specified. Use `$include=jobs.phases`  to also expand the phases within each job, and `$include=jobs.tasks` to expand the  tasks within each phase (which implies `jobs` and `jobs.phases`).
      */
     public $jobs;
     /**
@@ -2089,6 +2244,86 @@ class CertificateModel
     public $pages;
 }
 /**
+ * Represents one TPS sub-tax-type node nested under a Avalara.AvaTax.AccountServices.Models.v2.CertificateTaxTypeModel.
+ * Swagger Name: AvaTaxClient
+ */
+class CertificateTaxSubTypeModel
+{
+    /**
+     * @var string TPS label for the sub-tax type.
+     */
+    public $subTaxType;
+    /**
+     * @var int TPS surrogate identifier for the sub-tax type.
+     */
+    public $subTaxTypeId;
+    /**
+     * @var int TPS source mapping identifier for this (tax_type, sub_tax_type) pair. Round-trips into  `CertificateJurisdictionTaxMappingModel.sourceMappingId` on POST/PUT certificates  and is the diff key the CertCapture API uses to reconcile PUT updates.
+     */
+    public $sourceMappingId;
+    /**
+     * @var CertificateTaxTypeJurisdictionModel[] Jurisdictions in which the (tax_type, sub_tax_type) pair is registered.
+     */
+    public $jurisdictions;
+}
+/**
+ * Represents one TPS-Nexus jurisdiction node nested under a Avalara.AvaTax.AccountServices.Models.v2.CertificateTaxSubTypeModel.
+ * Swagger Name: AvaTaxClient
+ */
+class CertificateTaxTypeJurisdictionModel
+{
+    /**
+     * @var string ISO-2 country code (e.g. `"US"`).
+     */
+    public $country;
+    /**
+     * @var string Region code within the country (e.g. two-letter state abbreviation).
+     */
+    public $region;
+    /**
+     * @var string Jurisdiction type (e.g. `"State"`, `"County"`, `"City"`).
+     */
+    public $type;
+    /**
+     * @var string FIPS-style jurisdiction code.
+     */
+    public $code;
+    /**
+     * @var string Human-readable name of the jurisdiction.
+     */
+    public $name;
+    /**
+     * @var string Short display name.
+     */
+    public $shortName;
+}
+/**
+ * Represents one TPS tax-type node returned by the `ListCertificateTaxTypes` API.
+ *  
+ * The pair (`taxType`, `taxTypeId`) is what the caller uses to
+ * populate `taxTypeMappings` on a certificate jurisdiction.
+ * Swagger Name: AvaTaxClient
+ */
+class CertificateTaxTypeModel
+{
+    /**
+     * @var string TPS label for the tax type (e.g. `"Automotive"`).
+     */
+    public $taxType;
+    /**
+     * @var int TPS surrogate identifier for the tax type.
+     */
+    public $taxTypeId;
+    /**
+     * @var string ISO-2 country code (e.g. `"US"`).
+     */
+    public $country;
+    /**
+     * @var CertificateTaxSubTypeModel[] Sub-tax-type details under this tax type.
+     */
+    public $taxSubTypeDetails;
+}
+/**
  * Settle this transaction with your ledger by verifying its amounts.
  * If the transaction is not yet committed, you may specify the "commit" value to commit it to the ledger and allow it to be reported.
  * You may also optionally change the transaction's code by specifying the "newTransactionCode" value.
@@ -2100,6 +2335,25 @@ class ChangeTransactionCodeModel
      * @var string To change the transaction code for this transaction, specify the new transaction code here.
      */
     public $newCode;
+}
+/**
+ * Tariff classification criteria flags used when mode is `auto_partial`.
+ * Swagger Name: AvaTaxClient
+ */
+class ClassificationCriteriaModel
+{
+    /**
+     * @var boolean When true, include items with no tariff code assigned.
+     */
+    public $NoTariffCodeAssigned;
+    /**
+     * @var boolean When true, include items with an invalid tariff code.
+     */
+    public $InvalidTariffCode;
+    /**
+     * @var boolean When true, include items whose tariff code needs review.
+     */
+    public $TariffCodeNeedsReview;
 }
 /**
  * Represents a classification for a given item.
@@ -2186,6 +2440,88 @@ class ClassificationParameterUsageMapModel
      * @var string The unit of measurement type of the parameter
      */
     public $measurementType;
+}
+/**
+ * Request body for creating company classification settings (`POST /classification-settings`).
+ * Swagger Name: AvaTaxClient
+ */
+class ClassificationSettingsInputModel
+{
+    /**
+     * @var string Classification mode: typically Avalara.ItemMasterCoreService.Common.ClassificationSettingsConstants.Modes.AutoFull or Avalara.ItemMasterCoreService.Common.ClassificationSettingsConstants.Modes.AutoPartial.
+     */
+    public $mode;
+    /**
+     * @var ClassificationCriteriaModel 
+     */
+    public $criteria;
+    /**
+     * @var CountryScopeModel 
+     */
+    public $countryScope;
+}
+/**
+ * API response for classification settings, including optimistic versioning and pipeline state.
+ * Swagger Name: AvaTaxClient
+ */
+class ClassificationSettingsOutputModel
+{
+    /**
+     * @var int Company that owns the settings row.
+     */
+    public $companyId;
+    /**
+     * @var string Current classification mode.
+     */
+    public $mode;
+    /**
+     * @var ClassificationCriteriaModel 
+     */
+    public $criteria;
+    /**
+     * @var CountryScopeModel 
+     */
+    public $countryScope;
+    /**
+     * @var int Monotonic settings version; increments when IMS updates the row.
+     */
+    public $settingsVersion;
+    /**
+     * @var string `created` immediately after create/update from this API; downstream may set `processing` then `completed`.
+     */
+    public $processingState;
+    /**
+     * @var int Processing attempt counter aligned with downstream jobs.
+     */
+    public $processingVersion;
+    /**
+     * @var string Set when IMS create/update last wrote the row (enters `created`).
+     */
+    public $processingStartedDate;
+    /**
+     * @var string Set by the downstream completion service when state becomes `completed`; null until then.
+     */
+    public $processingCompletedDate;
+    /**
+     * @var string Optional pipeline note (`processingnote` on `dbo.itemclassificationsettings`).
+     */
+    public $processingNote;
+    /**
+     * @var int User id that created the row.
+     */
+    public $createdUserId;
+    /**
+     * @var string UTC creation timestamp.
+     */
+    public $createdDate;
+    /**
+     * @var int User id for the last modification.
+     */
+    public $modifiedUserId;
+    /**
+     * @var string UTC last modification timestamp.
+     */
+    public $modifiedDate;
 }
 /**
  * Represents a physical location used in exemption certificate management.
@@ -2877,6 +3213,14 @@ class CompanyModel
      * @var boolean A boolean flag to identify if the company saves advanced rules after calculation.
      */
     public $isAdvSave;
+    /**
+     * @var string The url of the company.
+     */
+    public $companyUrl;
+    /**
+     * @var string The description of the company.
+     */
+    public $companyDescription;
 }
 /**
  * Represents a parameter associated with a company.
@@ -2904,6 +3248,22 @@ class CompanyParameterDetailModel
      * @var string The unit of measurement code for the parameter
      */
     public $unit;
+    /**
+     * @var string The date when this record was created.
+     */
+    public $createdDate;
+    /**
+     * @var int The User ID of the user who created this record.
+     */
+    public $createdUserId;
+    /**
+     * @var string The date when this record was last modified.
+     */
+    public $modifiedDate;
+    /**
+     * @var int The User ID of the user who last modified this record.
+     */
+    public $modifiedUserId;
 }
 /**
  * 
@@ -2975,7 +3335,7 @@ class CompanyUserDefinedFieldModel
      */
     public $dataType;
     /**
-     * @var string The category of user defined type For Example: Document level or Line level UDF. (See UserDefinedFieldType::* for a list of allowable values)
+     * @var string The scope of the user-defined field: Document, Line, or Detail. (See UserDefinedFieldType::* for a list of allowable values)
      */
     public $userDefinedFieldType;
     /**
@@ -3776,6 +4136,21 @@ class CountryModel
     public $abbreviation;
 }
 /**
+ * Restricts automated classification to all nexus countries or an explicit list.
+ * Swagger Name: AvaTaxClient
+ */
+class CountryScopeModel
+{
+    /**
+     * @var string Avalara.ItemMasterCoreService.Common.ClassificationSettingsConstants.CountryScopeTypes.All or Avalara.ItemMasterCoreService.Common.ClassificationSettingsConstants.CountryScopeTypes.Selected.
+     */
+    public $type;
+    /**
+     * @var string[] ISO 3166 alpha-2 codes when `type` is `selected`; ignored for `all`.
+     */
+    public $countries;
+}
+/**
  * The CoverLetter model represents a message sent along with an invitation to use CertExpress to
  * upload certificates. An invitation allows customers to use CertExpress to upload their exemption
  * certificates directly; this cover letter explains why the invitation was sent.
@@ -3948,6 +4323,166 @@ class CreateCertExpressInvitationModel
      * @var string Specify the type of invitation. CertExpress invitations can be delivered via email, web link, or  facsimile.     * If you specify `Email`, the invitation will be delivered via email. Please ask the customer to ensure that  * If you specify `Fax`, the invitation will be sent via fax to the customer's fax number on file.  * If you specify `Download`, the invitation will be prepared as a web link that you can display to the customer. (See CertificateRequestDeliveryMethod::* for a list of allowable values)
      */
     public $deliveryMethod;
+}
+/**
+ * Represents a create Custom Rules import batch request model. The payload is the Custom Rules
+ * export envelope (tax rules, custom rules, and advanced rules) which is stored as JSON in S3
+ * and processed downstream by BatchV2.
+ * Swagger Name: AvaTaxClient
+ */
+class CreateCustomRulesBatchRequestModel
+{
+    /**
+     * @var string The user-friendly readable name for this batch. Optional - when omitted it is derived  from Avalara.AvaTax.AccountServices.Models.v2.CreateCustomRulesBatchRequestModel.kind and Avalara.AvaTax.AccountServices.Models.v2.CreateCustomRulesBatchRequestModel.exportedAt.
+     */
+    public $name;
+    /**
+     * @var string The kind of export this payload represents (e.g. "CustomRulesExport").
+     */
+    public $kind;
+    /**
+     * @var string The schema version of the export payload.
+     */
+    public $schemaVersion;
+    /**
+     * @var string The UTC timestamp when the source rules were exported.
+     */
+    public $exportedAt;
+    /**
+     * @var CustomRuleExportUser 
+     */
+    public $exportedBy;
+    /**
+     * @var int The account the rules were exported from.
+     */
+    public $sourceAccountId;
+    /**
+     * @var int The company the rules were exported from.
+     */
+    public $sourceCompanyId;
+    /**
+     * @var string The overall filter used to produce the export, if any.
+     */
+    public $filter;
+    /**
+     * @var string The tax-rule-specific filter used to produce the export, if any.
+     */
+    public $taxRuleFilter;
+    /**
+     * @var string The advanced-rule-specific filter used to produce the export, if any.
+     */
+    public $advancedRuleFilter;
+    /**
+     * @var string The custom-rule-specific filter used to produce the export, if any.
+     */
+    public $customRuleFilter;
+    /**
+     * @var string The order-by clause used to produce the export, if any.
+     */
+    public $orderBy;
+    /**
+     * @var int The page size used when producing the export.
+     */
+    public $top;
+    /**
+     * @var int The number of records skipped when producing the export.
+     */
+    public $skip;
+    /**
+     * @var int The total number of rules contained in this payload.
+     */
+    public $totalCount;
+    /**
+     * @var int The number of traditional tax rules contained in this payload.
+     */
+    public $taxRuleCount;
+    /**
+     * @var int The number of custom rules contained in this payload.
+     */
+    public $customRuleCount;
+    /**
+     * @var int The number of advanced rules contained in this payload.
+     */
+    public $advancedRuleCount;
+    /**
+     * @var TaxRuleModel[] The traditional tax rules to import. Stored verbatim so downstream processing receives the  exact exported shape.
+     */
+    public $taxRules;
+    /**
+     * @var CustomRuleInputModel[] The custom (graph-based) rules to import. Stored verbatim so downstream processing receives  the exact exported shape.
+     */
+    public $customRules;
+    /**
+     * @var AdvancedRuleExecutionModel[] The advanced rules to import. Stored verbatim so downstream processing receives the exact  exported shape.
+     */
+    public $advancedRules;
+}
+/**
+ * Represents a create Custom Rules import batch response model.
+ * Swagger Name: AvaTaxClient
+ */
+class CreateCustomRulesBatchResponseModel
+{
+    /**
+     * @var int The unique ID number of this batch.
+     */
+    public $id;
+    /**
+     * @var string Any optional flags provided for this batch
+     */
+    public $options;
+    /**
+     * @var string The user-friendly readable name for this batch.
+     */
+    public $name;
+    /**
+     * @var int The Account ID number of the account that owns this batch.
+     */
+    public $accountId;
+    /**
+     * @var int The Company ID number of the company that owns this batch.
+     */
+    public $companyId;
+    /**
+     * @var string This batch's current processing status (See BatchStatus::* for a list of allowable values)
+     */
+    public $status;
+    /**
+     * @var string The date/time when this batch started processing
+     */
+    public $startedDate;
+    /**
+     * @var int The number of records in this batch; determined by the server
+     */
+    public $recordCount;
+    /**
+     * @var int The current record being processed
+     */
+    public $currentRecord;
+    /**
+     * @var string The date/time when this batch was completely processed
+     */
+    public $completedDate;
+    /**
+     * @var string The date when this record was created.
+     */
+    public $createdDate;
+    /**
+     * @var int The User ID of the user who created this record.
+     */
+    public $createdUserId;
+    /**
+     * @var string The date/time when this record was last modified.
+     */
+    public $modifiedDate;
+    /**
+     * @var int The user ID of the user who last modified this record.
+     */
+    public $modifiedUserId;
+    /**
+     * @var BatchFileModel[] The list of files contained in this batch.
+     */
+    public $files;
 }
 /**
  * A model used to initialize a new CertCapture eCommerce token.
@@ -4269,6 +4804,10 @@ class CreateTransactionBatchRequestModel
      * @var string Any optional flags provided for this batch
      */
     public $options;
+    /**
+     * @var boolean Skips upload-time transaction type, company code existence, and nested model validation  when true. The transactions are instead validated individually while BatchV2 processes  the batch, and transaction validation failures are written to the batch error file.     This only defers validation. Transactions that omit a company code still inherit the  company from the batch URL regardless of this setting.     An explicit value overrides the BatchProcessing configuration default. If omitted, the  configured SkipTransactionValidation value is used.
+     */
+    public $skipTransactionValidation;
 }
 /**
  * Represents a create transaction batch response model.
@@ -4562,6 +5101,53 @@ class CurrencyModel
     public $decimalDigits;
 }
 /**
+ * An Avalara system default currency-rounding-rule. These describe the rounding behavior
+ * AvaTax applies to a currency when an account has no rule of its own, and are the set of
+ * currencies for which an account may create its own Avalara.AvaTax.AccountServices.Models.v2.AccountCurrencyRoundingRuleModel.
+ *  
+ * This is reference data, not account-specific - it never exposes the internal system
+ * account that these defaults are stored against.
+ * Swagger Name: AvaTaxClient
+ */
+class CurrencyRoundingRuleDefaultModel
+{
+    /**
+     * @var string The three-character ISO 4217 currency code this default applies to, for example `INR`, `TWD`, or `JPY`.
+     */
+    public $currencyCode;
+    /**
+     * @var int The number of decimal places tax is rounded to by default: `0` for the whole currency  unit, or `2` for standard decimal cents.
+     */
+    public $precision;
+    /**
+     * @var string The first tax date, inclusive, for which this default applies.
+     */
+    public $effDate;
+    /**
+     * @var string The last tax date, inclusive, for which this default applies.
+     */
+    public $endDate;
+}
+/**
+ * Customs / clearance fee from landed-cost Global Compliance quoting.
+ * Swagger Name: AvaTaxClient
+ */
+class CustomClearanceFeeModel
+{
+    /**
+     * @var string The name of the customs / clearance fee.
+     */
+    public $name;
+    /**
+     * @var string The resolved customs / clearance fee value.
+     */
+    public $value;
+    /**
+     * @var string The currency code for the customs / clearance fee value.
+     */
+    public $currencyCode;
+}
+/**
  * A custom field provides extra information about a customer or certificate.
  *  
  * Custom fields are provided to permit you to store additional information about an exemption certificate or customer. They are available to
@@ -4602,55 +5188,552 @@ class CustomFieldModel
     public $value;
 }
 /**
- * Base model for custom rules that can be either DynamicRuleModel or AdvancedRuleExecutionModel or TaxRuleModel
+ * Represents the definition and schema of a Custom Rule component.
+ * Swagger Name: AvaTaxClient
+ */
+class CustomRuleComponentDefinitionModel
+{
+    /**
+     * @var string The primary type of the component, determining its role in the rule execution.  This is typically one of the following: Condition, Action, or Variable. (See CustomRuleComponentType::* for a list of allowable values)
+     */
+    public $type;
+    /**
+     * @var string The specific subtype of the component, providing more detailed classification  within the main type. For example, a Condition type might have subtypes like  MatchCustomerCode, MatchProductCode, etc.  The subtype determines the expected format of the data property.
+     */
+    public $subtype;
+    /**
+     * @var string Display name of this component
+     */
+    public $name;
+    /**
+     * @var string A description of the component's purpose and usage
+     */
+    public $description;
+    /**
+     * @var string The JSON schema defining the component's configuration structure, as a string
+     */
+    public $dataSchema;
+    /**
+     * @var string[] The execution steps in which the component is usable
+     */
+    public $validSteps;
+    /**
+     * @var string[] Array of node subtypes which are required to be present when this node type is present
+     */
+    public $requires;
+}
+/**
+ * Represents a component within a Custom Rule definition.
+ * Components define the logic and flow of a rule, and include condition nodes, action nodes, and rule-wide variables.
+ * Swagger Name: AvaTaxClient
+ */
+class CustomRuleComponentInputModel
+{
+    /**
+     * @var string Unique identifier for the component.  This ID is used to reference the component and establish connections  between components via the 'next' property.
+     */
+    public $id;
+    /**
+     * @var string The primary type of the component, determining its role in the rule execution.  This is typically one of the following: Condition, Action, or Variable. (See CustomRuleComponentType::* for a list of allowable values)
+     */
+    public $type;
+    /**
+     * @var string The specific subtype of the component, which describes the specific behavior  of the component within the main type. For example, MatchField is a subtype  of Condition, and UpdateField is a subtype of Action.  The subtype determines the expected format of the data property. (See CustomRuleComponentSubtype::* for a list of allowable values)
+     */
+    public $subtype;
+    /**
+     * @var string Escaped JSON-formatted string containing the configuration data for the component.  The structure of this data varies based on the component type and subtype.  Use the `GetCustomRuleComponents` endpoint to retrieve the expected schema by subtype.
+     */
+    public $data;
+    /**
+     * @var string[] Array of component IDs that represent the next components in the rule execution flow.  This property defines the outgoing edges in the rule graph, allowing for  conditional branching and sequential processing of components.
+     */
+    public $next;
+}
+/**
+ * Represents a component within a Custom Rule definition.
+ * Components define the logic and flow of a rule, and include condition nodes, action nodes, and rule-wide variables.
+ * Swagger Name: AvaTaxClient
+ */
+class CustomRuleComponentOutputModel
+{
+    /**
+     * @var string Unique identifier for the component.  This ID is used to reference the component and establish connections  between components via the 'next' property.
+     */
+    public $id;
+    /**
+     * @var string The primary type of the component, determining its role in the rule execution.  This is typically one of the following: Condition, Action, or Variable. (See CustomRuleComponentType::* for a list of allowable values)
+     */
+    public $type;
+    /**
+     * @var string The specific subtype of the component, which describes the specific behavior  of the component within the main type. For example, MatchField is a subtype  of Condition, and UpdateField is a subtype of Action.  The subtype determines the expected format of the data property.
+     */
+    public $subtype;
+    /**
+     * @var string Escaped JSON-formatted string containing the configuration data for the component.  The structure of this data varies based on the component type and subtype.  Use the `GetCustomRuleComponents` endpoint to retrieve the expected schema by subtype.
+     */
+    public $data;
+    /**
+     * @var string[] Array of component IDs that represent the next components in the rule execution flow.  This property defines the outgoing edges in the rule graph, allowing for  conditional branching and sequential processing of components.
+     */
+    public $next;
+}
+/**
+ * Represents the definition of a Custom Rule, which defines its execution flow.
+ * Swagger Name: AvaTaxClient
+ */
+class CustomRuleDefinitionInputModel
+{
+    /**
+     * @var CustomRuleComponentInputModel[] Define fixed components with rule-wide scope.
+     */
+    public $variables;
+    /**
+     * @var CustomRuleComponentInputModel[] Define components which make up the execution graph.  The graph must be directed and acyclic.
+     */
+    public $nodes;
+}
+/**
+ * Represents the definition of a Custom Rule, which defines its execution flow.
+ * Swagger Name: AvaTaxClient
+ */
+class CustomRuleDefinitionOutputModel
+{
+    /**
+     * @var CustomRuleComponentOutputModel[] Define fixed components with rule-wide scope.
+     */
+    public $variables;
+    /**
+     * @var CustomRuleComponentOutputModel[] Define components which make up the execution graph.  The graph must be directed and acyclic.
+     */
+    public $nodes;
+}
+/**
+ * Represents an enumeration value with title and value.
+ * Swagger Name: AvaTaxClient
+ */
+class CustomRuleEnumValueModel
+{
+    /**
+     * @var string The display title for the enum value.
+     */
+    public $title;
+    /**
+     * @var string The actual enum value.
+     */
+    public $value;
+}
+/**
+ * Identity of the user that produced an export, captured at request time.
+ * Swagger Name: AvaTaxClient
+ */
+class CustomRuleExportUser
+{
+    /**
+     * @var int Avalara UserId of the requester.
+     */
+    public $userId;
+    /**
+     * @var string Username (login) of the requester. May be null if not available on the  authenticated principal.
+     */
+    public $userName;
+}
+/**
+ * Represents the a field available in the Custom Rules interface.
+ * Swagger Name: AvaTaxClient
+ */
+class CustomRuleFieldDefinitionModel
+{
+    /**
+     * @var string The internal name of the field. This is also the field's name as it appears in tokens.
+     */
+    public $name;
+    /**
+     * @var string Formatted display or "nice" name of the field.
+     */
+    public $title;
+    /**
+     * @var string A description of the field's usage and purpose.
+     */
+    public $description;
+    /**
+     * @var string The category of the field; useful for filtering.
+     */
+    public $category;
+    /**
+     * @var CustomRuleFieldLevelDefinitionModel 
+     */
+    public $documentLevel;
+    /**
+     * @var CustomRuleFieldLevelDefinitionModel 
+     */
+    public $lineLevel;
+}
+/**
+ * Information about a field at a specific "level" (Document or Line).
+ * Swagger Name: AvaTaxClient
+ */
+class CustomRuleFieldLevelDefinitionModel
+{
+    /**
+     * @var string The JSON type of the field.
+     */
+    public $type;
+    /**
+     * @var string The internal expression type of the field.
+     */
+    public $expressionType;
+    /**
+     * @var boolean Whether the field is deprecated or not.
+     */
+    public $deprecated;
+    /**
+     * @var CustomRuleEnumValueModel[] Optional list of enumerated values.
+     */
+    public $anyOf;
+    /**
+     * @var string[] The execution steps in which the field is readable.
+     */
+    public $readSteps;
+    /**
+     * @var boolean Whether the field is read-only.
+     */
+    public $readOnly;
+    /**
+     * @var string[] The execution steps in which the field is writable.
+     */
+    public $writeSteps;
+    /**
+     * @var boolean Whether the field is write-only.
+     */
+    public $writeOnly;
+}
+/**
+ * Represents a tax rule that is generated or affected by a custom rule.
+ * This model mirrors the structure of a standard tax rule with relevant fields.
+ * Swagger Name: AvaTaxClient
+ */
+class CustomRuleGeneratedTaxRuleModel
+{
+    /**
+     * @var int The unique ID number of the company that owns this tax rule.
+     */
+    public $companyId;
+    /**
+     * @var string For rules that apply to a specific tax code only, this specifies which tax code is affected by this rule.     The `RateOverrideRule`, `BaseRule`, and `ExemptEntityRule` rule types can be applied to all tax codes. To  make a rule that applies to all tax codes, leave both fields blank.     The `ProductTaxabilityRule` rule must be associated with a tax code.
+     */
+    public $taxCode;
+    /**
+     * @var string For U.S. tax rules, this is the state's Federal Information Processing Standard (FIPS) code.     This field is required for rules that apply to specific jurisdictions in the United States. It is not required  if you set the `isAllJuris` flag to true.
+     */
+    public $stateFIPS;
+    /**
+     * @var string The name of the jurisdiction to which this tax rule applies.
+     */
+    public $jurisName;
+    /**
+     * @var string The code of the jurisdiction to which this tax rule applies.
+     */
+    public $jurisCode;
+    /**
+     * @var string The type of the jurisdiction to which this tax rule applies.     Custom tax rules can apply to a specific jurisdiction or to all jurisdictions.     To make a custom tax rule for US or Canada that applies to all jurisdictions of a specific type, see the `isAllJuris`  field for more information. (See JurisdictionType::* for a list of allowable values)
+     */
+    public $jurisdictionTypeId;
+    /**
+     * @var string Some tax type groups contain multiple different types of tax. To create a rule that affects only one  type of tax within a tax type group, set this value to the code matching the specific tax type within  that group. The custom tax rule will then only apply to taxes calculated for that specific type.     For rules that affect all tax types, use the value `A` to match `All` tax types within that group.
+     */
+    public $taxTypeId;
+    /**
+     * @var string Indicates the code of the tax type that applies to this rule.
+     */
+    public $taxTypeCode;
+    /**
+     * @var string This type value determines the behavior of the tax rule.
+     */
+    public $taxRuleTypeId;
+    /**
+     * @var string Indicates the code of the rate type that applies to this rule.     If you specify a value in the rateTypeCode field, this rule will cause tax lines that are affected by the rule  to change to a different rate type code.
+     */
+    public $rateTypeCode;
+    /**
+     * @var boolean Allows you to make tax rules apply to lower jurisdictions. This feature is only available in the United States and Canada.     * In the United States, this value can be used for rules written at the `State` jurisdictional level. If set to `true`, this rule will apply at the state level, county level, city level, and special jurisdiction level.  * In Canada, this value can be used for rules written at the `Country` or `State` jurisdictional levels. If set to `true`, this rule will apply at all lower jurisdictional levels.     For any other use case, this value must be `false`.
+     */
+    public $isAllJuris;
+    /**
+     * @var float This field has different behavior based on the type of the tax rule.     * For a product taxability rule, this value is either 1 or 0, indicating taxable or non-taxable.  * For a rate override rule, this value is the corrected rate stored as a decimal, for example, a rate of 5% would be stored as 0.05 decimal. If you use the special value of 1.0, only the cap and threshold values will be applied and the rate will be left alone.
+     */
+    public $value;
+    /**
+     * @var float The maximum cap for the price of this item according to this rule. Any amount above this cap will not be subject to this rule.     For example, if you must pay 5% of a product's value up to a maximum value of $1000, you would set the `cap` to `1000.00` and the `value` to `0.05`.
+     */
+    public $cap;
+    /**
+     * @var float The per-unit threshold that must be met before this rule applies.     For example, if your product is nontaxable unless it is above $100 per product, you would set the `threshold` value to `100`. In this case, the rate  for the rule would apply to the entire amount above $100.     You can also create rules that make the entire product taxable if it exceeds a threshold, but is nontaxable  if it is below the threshold. To choose this, set the `options` field to the value `TaxAll`.
+     */
+    public $threshold;
+    /**
+     * @var string The first date at which this rule applies. If `null`, this rule will apply to all dates prior to the end date.
+     */
+    public $effectiveDate;
+    /**
+     * @var string The last date for which this rule applies. If `null`, this rule will apply to all dates after the effective date.
+     */
+    public $endDate;
+    /**
+     * @var string A friendly name for this tax rule.
+     */
+    public $description;
+    /**
+     * @var string The entity use code to which this rule applies.
+     */
+    public $entityUseCode;
+    /**
+     * @var string The sourcing types to which this rule applies.
+     */
+    public $sourcing;
+    /**
+     * @var string For U.S. tax rules, this is the county's Federal Information Processing Standard (FIPS) code.     This field is required for rules that apply to specific jurisdictions in the United States. It is not required  if you set the `isAllJuris` flag to true.
+     */
+    public $countyFIPS;
+    /**
+     * @var string Name or ISO 3166 code identifying the country where this rule will apply.     This field supports many different country identifiers:   * Two character ISO 3166 codes   * Three character ISO 3166 codes   * Fully spelled out names of the country in ISO supported languages   * Common alternative spellings for many countries
+     */
+    public $country;
+    /**
+     * @var string Name or ISO 3166 code identifying the region where this rule will apply.     This field supports many different region identifiers:   * Two and three character ISO 3166 region codes   * Fully spelled out names of the region in ISO supported languages   * Common alternative spellings for many regions
+     */
+    public $region;
+    /**
+     * @var string This field has different behavior based on the type of rule.     * For a product taxability rule, if the rule applies to an item, this value will override the tax type group of the original product.  * For other rules, this value determines what tax type groups will be affected by the rule.
+     */
+    public $taxTypeGroup;
+    /**
+     * @var string This field has different behavior based on the type of rule.     * For a product taxability rule, if the rule applies to an item, this value will override the tax sub type of the original product.  * For other rules, this value determines what tax sub types will be affected by the rule.
+     */
+    public $taxSubType;
+    /**
+     * @var string The currency code to use for this rule.
+     */
+    public $currencyCode;
+    /**
+     * @var string Supports custom options for your tax rule.
+     */
+    public $options;
+    /**
+     * @var string The tariff code (HS Code) associated with this tax rule.  On the TaxRuleModel, this must be converted to TaxRuleProductDetailModel.
+     */
+    public $tariffCode;
+    /**
+     * @var string For tax rules that are calculated using units of measurement,  this indicates the unit of measurement type used to calculate the amounts for this rule.
+     */
+    public $unitOfBasis;
+    /**
+     * @var int For tax rules that are calculated using units of measurement which are neither per-currency  nor dimensionless, this indicates the unit of measurement used when evaluating tax rates.    For a list of units of measurement, use the [ListUnitsOfMeasurement API](https://developer.avalara.com/api-reference/avatax/rest/v2/methods/Definitions/ListUnitOfMeasurement/).
+     */
+    public $uomId;
+}
+/**
+ * A Custom Rule customizes AvaTax's default tax calculation to match a company's specific requirements.
+ * It is composed of modular conditions and actions that can adjust an item's taxability, tax base, and tax rate,
+ * modify transaction fields and addresses, allocate or split line items, update location codes, and more.
+ * Swagger Name: AvaTaxClient
+ */
+class CustomRuleInputModel
+{
+    /**
+     * @var int Unique integer ID for this rule.
+     */
+    public $id;
+    /**
+     * @var CustomRuleDefinitionInputModel 
+     */
+    public $definition;
+    /**
+     * @var string The name of the rule. Must be unique within a company.
+     */
+    public $name;
+    /**
+     * @var string Optional description of the rule.
+     */
+    public $description;
+    /**
+     * @var string The first date at which this rule applies.  Within each execution step, each rule executes in effective date order by default.  Rules effective on the same date execute alphabetically based on their name.
+     */
+    public $effectiveDate;
+    /**
+     * @var string The last date for which this rule applies.  This must be on or after the effective date for the rule to be valid.
+     */
+    public $endDate;
+    /**
+     * @var boolean Whether the rule is ever allowed to execute.
+     */
+    public $enabled;
+    /**
+     * @var boolean Whether to continue the transaction if this rule fails.  If set to `false`, a failure will cause the entire transaction to return an error.  If set to `true`, a failure will only stop execution of this rule.
+     */
+    public $continueOnError;
+    /**
+     * @var boolean Whether this is a draft rule. Draft rules are not executed  on transactions by default. To execute a draft rule,  it must be enabled and the `TestTransaction` endpoint  must be used with appropriate settings.
+     */
+    public $isDraft;
+}
+/**
+ * A Custom Rule customizes AvaTax's default tax calculation to match a company's specific requirements.
+ * It is composed of modular conditions and actions that can adjust an item's taxability, tax base, and tax rate,
+ * modify transaction fields and addresses, allocate or split line items, update location codes, and more.
+ * Swagger Name: AvaTaxClient
+ */
+class CustomRuleOutputModel
+{
+    /**
+     * @var int Unique integer ID for this rule.
+     */
+    public $id;
+    /**
+     * @var CustomRuleDefinitionOutputModel 
+     */
+    public $definition;
+    /**
+     * @var int The ID of the company this rule belongs to.
+     */
+    public $companyId;
+    /**
+     * @var string The name of the rule. Must be unique within a company.
+     */
+    public $name;
+    /**
+     * @var string Optional description of the rule.
+     */
+    public $description;
+    /**
+     * @var string The first date at which this rule applies.  Within each execution step, each rule executes in effective date order by default.  Rules effective on the same date execute alphabetically based on their name.
+     */
+    public $effectiveDate;
+    /**
+     * @var string The last date for which this rule applies.  This must be on or after the effective date for the rule to be valid.
+     */
+    public $endDate;
+    /**
+     * @var boolean Whether the rule is ever allowed to execute.
+     */
+    public $enabled;
+    /**
+     * @var boolean Whether to continue the transaction if this rule fails.  If set to `false`, a failure will cause the entire transaction to return an error.  If set to `true`, a failure will only stop execution of this rule.
+     */
+    public $continueOnError;
+    /**
+     * @var boolean Whether this is a draft rule. Draft rules are not executed  on transactions by default. To execute a draft rule,  it must be enabled and the `TestTransaction` endpoint  must be used with appropriate settings.
+     */
+    public $isDraft;
+    /**
+     * @var int Version number of the rule
+     */
+    public $version;
+    /**
+     * @var string The date when the rule was created.
+     */
+    public $createdDate;
+    /**
+     * @var int The ID of the user who created the rule.
+     */
+    public $createdUserId;
+    /**
+     * @var string The date when the rule was last modified.
+     */
+    public $modifiedDate;
+    /**
+     * @var int The ID of the user who last modified the rule.
+     */
+    public $modifiedUserId;
+}
+/**
+ * Provides a unified, normalized summary of a custom rule, independent of its underlying type.
+ * It surfaces the common identifying and applicability fields - such as name, status, jurisdictions,
+ * tax types, and effective dates - so that a company's rules can be listed, filtered, and reviewed together.
  * Swagger Name: AvaTaxClient
  */
 class CustomRuleSummaryModel
 {
     /**
-     * @var string The unique identifier for this custom rule summary
+     * @var string The unique identifier for this custom rule.
      */
     public $id;
     /**
-     * @var int The company ID that the custom rule belongs to
+     * @var int The company ID that the custom rule belongs to.
      */
     public $companyId;
     /**
-     * @var string The status of the custom rule (See CustomRuleStatus::* for a list of allowable values)
+     * @var string The name of the custom rule.
+     */
+    public $name;
+    /**
+     * @var string The status of the custom rule. (See CustomRuleStatus::* for a list of allowable values)
      */
     public $status;
     /**
-     * @var string The type of custom rule (See CustomRuleType::* for a list of allowable values)
+     * @var string The type of rule entity which this custom rule is. (See CustomRuleType::* for a list of allowable values)
      */
     public $type;
     /**
-     * @var string The subtypes of the custom rule (See CustomRuleSubtype::* for a list of allowable values)
+     * @var string[] The subtypes (categories or actions) of the custom rule.
      */
     public $subtype;
     /**
-     * @var string[] Name or ISO 3166 codes identifying the region where this rule will apply.
+     * @var string[] The description of the subtypes of the custom rule.
+     */
+    public $subtypeDescription;
+    /**
+     * @var string[] Name or ISO 3166 codes identifying the country or countries where this rule will apply.
      */
     public $country;
     /**
-     * @var string[] Name or ISO 3166 code identifying the country where this rule will apply.
+     * @var string[] Name or ISO 3166 code identifying the region or regions where this rule will apply.
      */
     public $region;
+    /**
+     * @var string The type(s) of the jurisdiction(s) to which this rule applies. (See JurisdictionType::* for a list of allowable values)
+     */
+    public $jurisdictionTypeId;
+    /**
+     * @var string[] The name(s) of the jurisdiction(s) to which this rule applies.
+     */
+    public $jurisName;
+    /**
+     * @var string[] The code(s) of the jurisdiction(s) to which this rule applies.
+     */
+    public $jurisCode;
     /**
      * @var string[] For rules that apply to a specific tax code only, this specifies which tax code is affected by this rule.
      */
     public $taxCode;
     /**
-     * @var string[] Indicates the codes of the tax type that applies to this rule.
+     * @var string[] Indicates the codes of the tax type that this rule applies to.
      */
     public $taxType;
+    /**
+     * @var string[] Indicates the codes of the tax sub types that this rule applies to.
+     */
+    public $taxSubType;
+    /**
+     * @var string[] Indicates the rate types that this rule applies to.
+     */
+    public $rateTypeCode;
     /**
      * @var string[] The entity use code to which this rule applies.
      */
     public $entityUseCode;
     /**
-     * @var int The order of the rule executions (only applies to advanced rules)
+     * @var string[] The company location codes to which this rule is associated with.
+     */
+    public $companyLocationCode;
+    /**
+     * @var int The index order of the rule's execution relative to other rules. Advanced Rules are  numbered first (in their AvaTax-defined execution order), followed by Custom Rules  (ordered by priority, then effective date, then name). Not applicable to Tax Rules.
      */
     public $order;
+    /**
+     * @var string The execution position of the rule relative to tax calculation ("Before", "After", or "Both").  Only applicable to Advanced Rules; null for Custom Rules and Tax Rules.
+     */
+    public $executionPosition;
     /**
      * @var string The first date at which this rule applies. If null, this rule will apply to all dates prior to the end date.
      */
@@ -4668,9 +5751,920 @@ class CustomRuleSummaryModel
      */
     public $createdDate;
     /**
-     * @var object The rule entity data, which can be either a TaxRuleModel, a DynamicRuleModel, or an AdvancedRuleExecutionModel
+     * @var object The rule entity data, which can be either a TaxRuleModel, a CustomRuleOutputModel, or an AdvancedRuleExecutionModel.
      */
     public $ruleEntity;
+}
+/**
+ * Model for constructing a simple template graph based on user selected node subtypes
+ * Swagger Name: AvaTaxClient
+ */
+class CustomRuleTemplateRequestModel
+{
+    /**
+     * @var string[] The node types that must be included in the resulting template
+     */
+    public $nodeSubtypes;
+}
+/**
+ * Represents a valid expression token in Custom Rules, i.e. the variables, delimited by double curly braces,
+ * that may be used when performing string manipulation or evaluating formulas within a Custom Rule.
+ * Swagger Name: AvaTaxClient
+ */
+class CustomRuleTokenDefinitionModel
+{
+    /**
+     * @var string Full contents of the token, including the prefix, but excluding functions.
+     */
+    public $token;
+    /**
+     * @var string The type of the token before evaluation. Usually this corresponds to the prefix.
+     */
+    public $tokenType;
+    /**
+     * @var string The type of the token after evaluation.
+     */
+    public $evaluatedType;
+    /**
+     * @var string Filterable token category.
+     */
+    public $category;
+    /**
+     * @var string Details about the token's purpose or usage.
+     */
+    public $description;
+}
+/**
+ * Represents a single validation message for a custom rule.
+ * Swagger Name: AvaTaxClient
+ */
+class CustomRuleValidationMessageModel
+{
+    /**
+     * @var string The severity level of the message (error, warning, or info).
+     */
+    public $level;
+    /**
+     * @var string The detailed message content.
+     */
+    public $message;
+    /**
+     * @var string An optional reference indicating what part of the rule or configuration this message pertains to.  This is usually a node identifier, but may be empty if the message is not related to a specific node.
+     */
+    public $refersTo;
+}
+/**
+ * Represents a single step in the execution plan of a custom rule.
+ * Swagger Name: AvaTaxClient
+ */
+class CustomRuleValidationPlanStepModel
+{
+    /**
+     * @var string Describes which calculation phase this step executes in.  Generally, this is one of the following steps, listed below in order of execution:  - `OnRequest`: On the API request values, before document validation.  - `AfterAddressValidation`: After addresses have been geo-coded / validated once.  - `AfterSourcing`: After jurisdictions and tax types have been evaluated, but before tax calculation.  - `AfterDetails`: After tax calculation details have been generated.  - `OnResponse`: After the document has been saved, if applicable; on the API response only.
+     */
+    public $step;
+    /**
+     * @var int The order in which this step will be executed.
+     */
+    public $order;
+    /**
+     * @var string[] A list of node identifiers that are part of this execution step, in the order they will be executed.  These refer to specific conditions or actions.
+     */
+    public $nodes;
+}
+/**
+ * Represents the complete validation result for a custom rule, including a summary,
+ * individual messages, an execution plan, and affected tax rules.
+ * Swagger Name: AvaTaxClient
+ */
+class CustomRuleValidationResultModel
+{
+    /**
+     * @var CustomRuleValidationSummaryModel 
+     */
+    public $summary;
+    /**
+     * @var CustomRuleValidationMessageModel[] A list of detailed validation messages (errors, warnings, info).
+     */
+    public $messages;
+    /**
+     * @var CustomRuleValidationPlanStepModel[] A list of steps outlining the execution plan for the custom rule.  This can help in understanding how the rule will be processed.
+     */
+    public $executionPlan;
+    /**
+     * @var CustomRuleGeneratedTaxRuleModel[] A list of tax rules that would be generated or affected by this custom rule if it were saved.
+     */
+    public $taxRules;
+    /**
+     * @var string[] The list of lookup files used by this rule.
+     */
+    public $lookupFilesUsed;
+}
+/**
+ * Represents a summary of the validation results for a custom rule.
+ * Swagger Name: AvaTaxClient
+ */
+class CustomRuleValidationSummaryModel
+{
+    /**
+     * @var string A high-level message describing the overall validation status.
+     */
+    public $message;
+    /**
+     * @var int The total number of errors found during validation.
+     */
+    public $errorCount;
+    /**
+     * @var int The total number of warnings found during validation.
+     */
+    public $warningCount;
+    /**
+     * @var int The total number of informational messages generated during validation.
+     */
+    public $infoCount;
+    /**
+     * @var int The total number of tax rules that would be generated or affected by this custom rule.
+     */
+    public $taxRuleCount;
+}
+/**
+ * A portable export envelope containing the custom rules (tax rules, custom rules, and
+ * advanced rules) matched by an ExportCustomRules request. This envelope can be re-imported
+ * into another company or account using the CreateCustomRulesBatch endpoint.
+ * Swagger Name: AvaTaxClient
+ */
+class CustomRulesExportModel
+{
+    /**
+     * @var string The kind of export this payload represents (e.g. "CustomRulesExport").
+     */
+    public $kind;
+    /**
+     * @var string The schema version of the export payload.
+     */
+    public $schemaVersion;
+    /**
+     * @var string The UTC timestamp when the rules were exported.
+     */
+    public $exportedAt;
+    /**
+     * @var CustomRuleExportUser 
+     */
+    public $exportedBy;
+    /**
+     * @var int The account the rules were exported from.
+     */
+    public $sourceAccountId;
+    /**
+     * @var int The company the rules were exported from.
+     */
+    public $sourceCompanyId;
+    /**
+     * @var string The overall filter used to produce the export, if any.
+     */
+    public $filter;
+    /**
+     * @var string The tax-rule-specific filter used to produce the export, if any.
+     */
+    public $taxRuleFilter;
+    /**
+     * @var string The advanced-rule-specific filter used to produce the export, if any.
+     */
+    public $advancedRuleFilter;
+    /**
+     * @var string The custom-rule-specific filter used to produce the export, if any.
+     */
+    public $customRuleFilter;
+    /**
+     * @var string The order-by clause used to produce the export, if any.
+     */
+    public $orderBy;
+    /**
+     * @var int The page size used when producing the export.
+     */
+    public $top;
+    /**
+     * @var int The number of records skipped when producing the export.
+     */
+    public $skip;
+    /**
+     * @var int The total number of rules contained in this payload.
+     */
+    public $totalCount;
+    /**
+     * @var int The number of traditional tax rules contained in this payload.
+     */
+    public $taxRuleCount;
+    /**
+     * @var int The number of custom rules contained in this payload.
+     */
+    public $customRuleCount;
+    /**
+     * @var int The number of advanced rules contained in this payload.
+     */
+    public $advancedRuleCount;
+    /**
+     * @var TaxRuleModel[] The traditional tax rules matched by this export.
+     */
+    public $taxRules;
+    /**
+     * @var CustomRuleOutputModel[] The custom (graph-based) rules matched by this export.
+     */
+    public $customRules;
+    /**
+     * @var AdvancedRuleExecutionModel[] The advanced rules matched by this export.
+     */
+    public $advancedRules;
+}
+/**
+ * Optional additional criteria for when a custom tax should apply. This model is
+ * structurally identical to `CustomRuleDefinitionInputModel` but is kept as a distinct
+ * type so that the custom tax surface can evolve independently of the underlying dynamic
+ * rule definition. The nodes defined here are prepended to the main custom tax node when
+ * the custom tax is translated into a custom rule at persistence time.
+ * <br>
+ * This is the input variant used when creating or updating a custom tax.
+ * Swagger Name: AvaTaxClient
+ */
+class CustomTaxAdditionalCriteriaInputModel
+{
+    /**
+     * @var CustomRuleComponentInputModel[] Define fixed components with rule-wide scope.
+     */
+    public $variables;
+    /**
+     * @var CustomRuleComponentInputModel[] Define components which make up the execution graph for custom tax preconditions.
+     */
+    public $nodes;
+}
+/**
+ * Optional additional criteria for when a custom tax should apply. This model is
+ * structurally identical to `CustomRuleDefinitionOutputModel` but is kept as a
+ * distinct type so that the custom tax surface can evolve independently of the underlying
+ * custom rule definition. The nodes defined here are prepended to the main custom tax node
+ * when the custom tax is translated into a custom rule at persistence time.
+ * <br>
+ * This is the output variant returned by Custom Tax read endpoints.
+ * Swagger Name: AvaTaxClient
+ */
+class CustomTaxAdditionalCriteriaOutputModel
+{
+    /**
+     * @var CustomRuleComponentOutputModel[] Define fixed components with rule-wide scope.
+     */
+    public $variables;
+    /**
+     * @var CustomRuleComponentOutputModel[] Define components which make up the execution graph for custom tax preconditions.
+     */
+    public $nodes;
+}
+/**
+ * Describes a single exemption override row for a custom tax.
+ * Pattern matching is performed on the optional criteria to map exemption values to jurisdictions,
+ * where omitted values are treated as wildcards.
+ * <br>
+ * This is the input variant used when creating or updating a custom tax. Each exemption row
+ * defines whether a matching transaction line is exempt from the custom tax, optionally
+ * scoped by jurisdiction, rate type, tax code, tariff code, or entity use code.
+ * Swagger Name: AvaTaxClient
+ */
+class CustomTaxExemptionInputModel
+{
+    /**
+     * @var boolean Whether this tax treatment sets an item as exempt or not exempt. When true, matching lines are exempt from  this custom tax; when false, an existing exemption is explicitly overridden so the custom tax still applies.
+     */
+    public $exempt;
+    /**
+     * @var string Optionally set the type of jurisdiction this exemption applies to, e.g. State or City. When combined with  `jurisCode`, the exemption is scoped to the matching jurisdiction only. (See JurisdictionType::* for a list of allowable values)
+     */
+    public $jurisdictionTypeId;
+    /**
+     * @var string Optionally set the specific jurisdiction this exemption applies to. This should be one of the jurisdictions  defined on the parent custom tax.
+     */
+    public $jurisCode;
+    /**
+     * @var string Optionally set a specific rate type this exemption applies to.
+     */
+    public $rateTypeCode;
+    /**
+     * @var string Optionally set a specific tax code this exemption applies to. Tax codes identify product or service  categories for taxation.
+     */
+    public $taxCode;
+    /**
+     * @var string Optionally set a specific tariff code this exemption applies to. Tariff codes are used for cross-border and  customs taxation.
+     */
+    public $tariffCode;
+    /**
+     * @var string Optionally set a specific entity use code this exemption applies to. Entity use codes describe customer usage  such as resale, manufacturing, or government use.
+     */
+    public $entityUseCode;
+    /**
+     * @var string Optionally set a different effective date for this exemption. This date cannot be earlier  than the base effective date set for the entire custom tax.
+     */
+    public $effectiveDate;
+    /**
+     * @var string Optionally set a different expiration date for this exemption. This date cannot be later  than the base expiration date set for the entire custom tax.
+     */
+    public $endDate;
+    /**
+     * @var boolean Whether this exemption applies to all child jurisdictions or only the specified one. When true, the exemption  is applied to every jurisdiction beneath the one identified by `jurisCode`; when false or null, only the exact  jurisdiction is matched.
+     */
+    public $isAllJuris;
+}
+/**
+ * Describes a single exemption override row for a custom tax.
+ * Pattern matching is performed on the optional criteria to map exemption values to jurisdictions,
+ * where omitted values are treated as wildcards.
+ * <br>
+ * This is the output variant returned by Custom Tax read endpoints. Each exemption row
+ * defines whether a matching transaction line is exempt from the custom tax, optionally
+ * scoped by jurisdiction, rate type, tax code, tariff code, or entity use code.
+ * Swagger Name: AvaTaxClient
+ */
+class CustomTaxExemptionOutputModel
+{
+    /**
+     * @var boolean Whether this tax treatment sets an item as exempt or not exempt. When true, matching lines are exempt from  this custom tax; when false, an existing exemption is explicitly overridden so the custom tax still applies.
+     */
+    public $exempt;
+    /**
+     * @var string Optionally set the type of jurisdiction this exemption applies to, e.g. State or City. When combined with  `jurisCode`, the exemption is scoped to the matching jurisdiction only. (See JurisdictionType::* for a list of allowable values)
+     */
+    public $jurisdictionTypeId;
+    /**
+     * @var string Optionally set the specific jurisdiction this exemption applies to. This should be one of the jurisdictions  defined on the parent custom tax.
+     */
+    public $jurisCode;
+    /**
+     * @var string Optionally set a specific rate type this exemption applies to.
+     */
+    public $rateTypeCode;
+    /**
+     * @var string Optionally set a specific tax code this exemption applies to. Tax codes identify product or service  categories for taxation.
+     */
+    public $taxCode;
+    /**
+     * @var string Optionally set a specific tariff code this exemption applies to. Tariff codes are used for cross-border and  customs taxation.
+     */
+    public $tariffCode;
+    /**
+     * @var string Optionally set a specific entity use code this exemption applies to. Entity use codes describe customer usage  such as resale, manufacturing, or government use.
+     */
+    public $entityUseCode;
+    /**
+     * @var string Optionally set a different effective date for this exemption. This date cannot be earlier  than the base effective date set for the entire custom tax.
+     */
+    public $effectiveDate;
+    /**
+     * @var string Optionally set a different expiration date for this exemption. This date cannot be later  than the base expiration date set for the entire custom tax.
+     */
+    public $endDate;
+    /**
+     * @var boolean Whether this exemption applies to all child jurisdictions or only the specified one. When true, the exemption  is applied to every jurisdiction beneath the one identified by `jurisCode`; when false or null, only the exact  jurisdiction is matched.
+     */
+    public $isAllJuris;
+}
+/**
+ * A Custom Tax defines company-specific tax content - the jurisdictions where a tax applies together with its
+ * rates, taxability, and exemptions. It provides a focused, content-oriented way to author and manage tax
+ * overrides for a company.
+ * <br>
+ * Use of the Custom Tax endpoints requires the `AvaCustomContent` subscription.
+ * Swagger Name: AvaTaxClient
+ */
+class CustomTaxInputModel
+{
+    /**
+     * @var string The name of the custom tax.
+     */
+    public $name;
+    /**
+     * @var string Optional description of the custom tax. Intended for use by compliance and support  teams to document intent or source.
+     */
+    public $description;
+    /**
+     * @var string The country in which the custom tax applies. This is typically an ISO 3166-1 alpha-2  country code such as `US` or `CA`.
+     */
+    public $country;
+    /**
+     * @var string The region or state in which the custom tax applies. The expected value depends on  `country`; for the United States this is typically the two-letter state  abbreviation such as `WA`.
+     */
+    public $region;
+    /**
+     * @var string The tax type of the custom tax.
+     */
+    public $taxTypeCode;
+    /**
+     * @var string The tax subtype for this custom tax, which describes a more granular  tax category within the main type.
+     */
+    public $taxSubType;
+    /**
+     * @var string[] The rate types associated with this custom tax.
+     */
+    public $rateTypeCodes;
+    /**
+     * @var string The default unit of basis used to calculate the value of this custom tax. Determines  how the rate on each rate row is interpreted - for example, `PerCurrencyUnit` for  a percentage or `PerUnit` for a flat amount per unit.
+     */
+    public $unitOfBasis;
+    /**
+     * @var int For tax rules that are calculated using units of measurement which are neither per-currency  nor dimensionless, this indicates the unit of measurement used when evaluating tax rates.    For a list of units of measurement, use the [ListUnitsOfMeasurement API](https://developer.avalara.com/api-reference/avatax/rest/v2/methods/Definitions/ListUnitOfMeasurement/).
+     */
+    public $uomId;
+    /**
+     * @var string The first date when the tax is valid. Transactions with a document date earlier than  this date will not be affected by this custom tax.
+     */
+    public $effectiveDate;
+    /**
+     * @var string The last date when the tax is valid. Transactions with a document date later than this  date will not be affected by this custom tax.
+     */
+    public $endDate;
+    /**
+     * @var boolean Whether the custom tax is enabled. When false, the tax will not be calculated.  Existing saved documents are not affected.
+     */
+    public $enabled;
+    /**
+     * @var boolean Whether to continue execution if there is an error evaluating the rule criteria. When  true, an error in this custom tax does not stop evaluation of other custom taxes or  custom rules on the transaction. When false, a failure will cause the entire transaction  to return an error.
+     */
+    public $continueOnError;
+    /**
+     * @var CustomTaxJurisdictionInputModel[] A list of jurisdictions in which this custom tax applies. At least one jurisdiction is  required; each jurisdiction identifies a place of applicability for the tax.
+     */
+    public $jurisdictions;
+    /**
+     * @var CustomTaxAdditionalCriteriaInputModel 
+     */
+    public $conditions;
+    /**
+     * @var CustomTaxTaxabilityInputModel[] Define the taxability treatment and rate type assignment for this custom tax. Taxability  rows express default and override behaviour for items the tax applies to.
+     */
+    public $taxability;
+    /**
+     * @var CustomTaxRateInputModel[] Define the tax rates associated with this custom tax. Each rate row specifies the  numeric rate and the criteria under which that rate applies.
+     */
+    public $rates;
+    /**
+     * @var CustomTaxExemptionInputModel[] Optional list of when items are exempt from this custom tax. Each exemption row defines  criteria that mark matching transaction lines as exempt (or explicitly not exempt).
+     */
+    public $exemptions;
+}
+/**
+ * Describes a single jurisdiction in which a custom tax is applicable.
+ * <br>
+ * This is the input variant used when creating or updating a custom tax. Each jurisdiction
+ * identifies a region of applicability for the parent custom tax.
+ * Swagger Name: AvaTaxClient
+ */
+class CustomTaxJurisdictionInputModel
+{
+    /**
+     * @var string The type of jurisdiction this is, e.g. State or City. (See JurisdictionType::* for a list of allowable values)
+     */
+    public $jurisdictionTypeId;
+    /**
+     * @var string The code identifying this jurisdiction, in combination with the `jurisdictionTypeId`.
+     */
+    public $jurisCode;
+    /**
+     * @var string Optionally set a different effective date for this jurisdiction. This date cannot be earlier than the base  effective date set for the entire custom tax. When omitted, the jurisdiction inherits the custom tax's  effective date.
+     */
+    public $effectiveDate;
+    /**
+     * @var string Optionally set a different expiration date for this jurisdiction. This date cannot be later than the base  expiration date set for the entire custom tax. When omitted, the jurisdiction inherits the custom tax's end  date.
+     */
+    public $endDate;
+}
+/**
+ * Describes a single jurisdiction in which a custom tax is applicable.
+ * <br>
+ * This is the output variant returned by Custom Tax read endpoints. Each jurisdiction
+ * identifies a region of applicability for the parent custom tax.
+ * Swagger Name: AvaTaxClient
+ */
+class CustomTaxJurisdictionOutputModel
+{
+    /**
+     * @var string The type of jurisdiction this is, e.g. State or City. (See JurisdictionType::* for a list of allowable values)
+     */
+    public $jurisdictionTypeId;
+    /**
+     * @var string The code identifying this jurisdiction, in combination with the `jurisdictionTypeId`.
+     */
+    public $jurisCode;
+    /**
+     * @var string Optionally set a different effective date for this jurisdiction. This date cannot be earlier than the base  effective date set for the entire custom tax. When omitted, the jurisdiction inherits the custom tax's  effective date.
+     */
+    public $effectiveDate;
+    /**
+     * @var string Optionally set a different expiration date for this jurisdiction. This date cannot be later than the base  expiration date set for the entire custom tax. When omitted, the jurisdiction inherits the custom tax's end  date.
+     */
+    public $endDate;
+}
+/**
+ * A Custom Tax defines company-specific tax content — the jurisdictions where a tax applies together with its
+ * rates, taxability, and exemptions. It provides a focused, content-oriented way to author and manage tax
+ * overrides for a company.
+ * <br>
+ * Use of the Custom Tax endpoints requires the `AvaCustomContent` subscription.
+ * Swagger Name: AvaTaxClient
+ */
+class CustomTaxOutputModel
+{
+    /**
+     * @var int Unique identifier for this custom tax. Equal to the underlying Custom Rule ID.
+     */
+    public $id;
+    /**
+     * @var int The ID of the company that owns this custom tax.
+     */
+    public $companyId;
+    /**
+     * @var string The name of the custom tax.
+     */
+    public $name;
+    /**
+     * @var string Optional description of the custom tax. Intended for use by compliance and support  teams to document intent or source.
+     */
+    public $description;
+    /**
+     * @var string The country in which the custom tax applies. This is typically an ISO 3166-1 alpha-2  country code such as `US` or `CA`.
+     */
+    public $country;
+    /**
+     * @var string The region or state in which the custom tax applies. The expected value depends on  `country`; for the United States this is typically the two-letter state  abbreviation such as `WA`.
+     */
+    public $region;
+    /**
+     * @var string The tax type of the custom tax.
+     */
+    public $taxTypeCode;
+    /**
+     * @var string The tax subtype for this custom tax, which describes a more granular  tax category within the main type.
+     */
+    public $taxSubType;
+    /**
+     * @var string[] The rate types associated with this custom tax.
+     */
+    public $rateTypeCodes;
+    /**
+     * @var string The default unit of basis used to calculate the value of this custom tax. Determines  how the rate on each rate row is interpreted — for example, `PerCurrencyUnit` for  a percentage or `PerUnit` for a flat amount per unit.
+     */
+    public $unitOfBasis;
+    /**
+     * @var int For tax rules that are calculated using units of measurement which are neither per-currency  nor dimensionless, this indicates the unit of measurement used when evaluating tax rates.    For a list of units of measurement, use the [ListUnitsOfMeasurement API](https://developer.avalara.com/api-reference/avatax/rest/v2/methods/Definitions/ListUnitOfMeasurement/).
+     */
+    public $uomId;
+    /**
+     * @var string The first date when the tax is valid. Transactions with a document date earlier than  this date will not be affected by this custom tax.
+     */
+    public $effectiveDate;
+    /**
+     * @var string The last date when the tax is valid. Transactions with a document date later than this  date will not be affected by this custom tax.
+     */
+    public $endDate;
+    /**
+     * @var boolean Whether the custom tax is enabled. When false, the tax will not be calculated.  Existing saved documents are not affected.
+     */
+    public $enabled;
+    /**
+     * @var boolean Whether to continue execution if there is an error evaluating the rule criteria. When  true, an error in this custom tax does not stop evaluation of other custom taxes or  custom rules on the transaction. When false, a failure will cause the entire transaction  to return an error.
+     */
+    public $continueOnError;
+    /**
+     * @var CustomTaxJurisdictionOutputModel[] A list of jurisdictions in which this custom tax applies. At least one jurisdiction is  required; each jurisdiction identifies a place of applicability for the tax.
+     */
+    public $jurisdictions;
+    /**
+     * @var CustomTaxAdditionalCriteriaOutputModel 
+     */
+    public $conditions;
+    /**
+     * @var CustomTaxTaxabilityOutputModel[] Define the taxability treatment and rate type assignment for this custom tax. Taxability  rows express default and override behaviour for items the tax applies to.
+     */
+    public $taxability;
+    /**
+     * @var CustomTaxRateOutputModel[] Define the tax rates associated with this custom tax. Each rate row specifies the  numeric rate and the criteria under which that rate applies.
+     */
+    public $rates;
+    /**
+     * @var CustomTaxExemptionOutputModel[] Optional list of when items are exempt from this custom tax. Each exemption row defines  criteria that mark matching transaction lines as exempt (or explicitly not exempt).
+     */
+    public $exemptions;
+    /**
+     * @var string The date when the custom tax was created.
+     */
+    public $createdDate;
+    /**
+     * @var int The ID of the user who created the custom tax.
+     */
+    public $createdUserId;
+    /**
+     * @var string The date when the custom tax was last modified.
+     */
+    public $modifiedDate;
+    /**
+     * @var int The ID of the user who last modified the custom tax.
+     */
+    public $modifiedUserId;
+}
+/**
+ * Describes a single rate override row for a custom tax.
+ * Pattern matching is performed on the optional criteria to map rate values to jurisdictions,
+ * where omitted values are treated as wildcards.
+ * <br>
+ * This is the input variant used when creating or updating a custom tax. Each rate row
+ * specifies a rate and a set of optional criteria (jurisdiction, tax code, tariff code,
+ * entity use code, etc.) which determine when the rate applies.
+ * Swagger Name: AvaTaxClient
+ */
+class CustomTaxRateInputModel
+{
+    /**
+     * @var float The rate which is assigned based on the criteria in this model. The value is interpreted according to the  custom tax's `unitOfBasis` (for example, a value of `0.05` with `PerCurrencyUnit` means 5%).
+     */
+    public $rate;
+    /**
+     * @var float Optionally specify the maximum taxable amount. Any portion of the base above this cap is not taxed at this  rate.
+     */
+    public $cap;
+    /**
+     * @var float Optionally specify the per-unit threshold that must be met to apply this rate. If the line amount is below the  threshold this rate does not apply.
+     */
+    public $threshold;
+    /**
+     * @var string Optionally set the type of jurisdiction this rate applies to, e.g. State or City. When specified together with  `jurisCode`, this rate only applies to transactions sourced to matching jurisdictions. (See JurisdictionType::* for a list of allowable values)
+     */
+    public $jurisdictionTypeId;
+    /**
+     * @var string Optionally set the specific jurisdiction this rate applies to. This should be one of the jurisdictions defined  on the parent custom tax.
+     */
+    public $jurisCode;
+    /**
+     * @var string The rate type for which this rate applies.
+     */
+    public $rateTypeCode;
+    /**
+     * @var string Optionally set a specific tax code this rate applies to. Tax codes identify product or service categories for  taxation.
+     */
+    public $taxCode;
+    /**
+     * @var string Optionally set a specific tariff code this rate applies to. Tariff codes are used for cross-border and customs  taxation.
+     */
+    public $tariffCode;
+    /**
+     * @var string Optionally set a specific entity use code this rate applies to. Entity use codes describe customer usage such  as resale, manufacturing, or government use.
+     */
+    public $entityUseCode;
+    /**
+     * @var string Optionally set a different effective date for this rate. This date cannot be earlier than  the base effective date set for the entire custom tax.
+     */
+    public $effectiveDate;
+    /**
+     * @var string Optionally set a different expiration date for this rate. This date cannot be later than  the base expiration date set for the entire custom tax.
+     */
+    public $endDate;
+    /**
+     * @var string Optionally set the currency code to use for this rate. When omitted, the rate uses the transaction's  currency.
+     */
+    public $currencyCode;
+    /**
+     * @var string Optionally override the unit of basis for this specific rate. If not specified, the rate uses the custom tax  default unit of basis.
+     */
+    public $unitOfBasis;
+    /**
+     * @var int Optionally override the unit of measurement for this specific rate. If not specified, the rate uses the  custom tax default unit of measurement.    For a list of units of measurement, use the [ListUnitsOfMeasurement API](https://developer.avalara.com/api-reference/avatax/rest/v2/methods/Definitions/ListUnitOfMeasurement/).
+     */
+    public $uomId;
+    /**
+     * @var boolean Whether this rate applies to all child jurisdictions or only the specified one. When true, the rate is applied  to every jurisdiction beneath the one identified by `jurisCode`; when false or null, only the exact  jurisdiction is matched.
+     */
+    public $isAllJuris;
+    /**
+     * @var string[] Optional advanced settings for this rate. The allowed values depend on the tax type and are documented  separately.
+     */
+    public $options;
+}
+/**
+ * Describes a single rate override row for a custom tax.
+ * Pattern matching is performed on the optional criteria to map rate values to jurisdictions,
+ * where omitted values are treated as wildcards.
+ * <br>
+ * This is the output variant returned by Custom Tax read endpoints. Each rate row specifies
+ * a rate and a set of optional criteria (jurisdiction, tax code, tariff code, entity use
+ * code, etc.) which determine when the rate applies.
+ * Swagger Name: AvaTaxClient
+ */
+class CustomTaxRateOutputModel
+{
+    /**
+     * @var float The rate which is assigned based on the criteria in this model. The value is interpreted according to the  custom tax's `unitOfBasis` (for example, a value of `0.05` with `PerCurrencyUnit` means 5%).
+     */
+    public $rate;
+    /**
+     * @var float Optionally specify the maximum taxable amount. Any portion of the base above this cap is not taxed at this  rate.
+     */
+    public $cap;
+    /**
+     * @var float Optionally specify the per-unit threshold that must be met to apply this rate. If the line amount is below the  threshold this rate does not apply.
+     */
+    public $threshold;
+    /**
+     * @var string Optionally set the type of jurisdiction this rate applies to, e.g. State or City. When specified together with  `jurisCode`, this rate only applies to transactions sourced to matching jurisdictions. (See JurisdictionType::* for a list of allowable values)
+     */
+    public $jurisdictionTypeId;
+    /**
+     * @var string Optionally set the specific jurisdiction this rate applies to. This should be one of the jurisdictions defined  on the parent custom tax.
+     */
+    public $jurisCode;
+    /**
+     * @var string The rate type for which this rate applies.
+     */
+    public $rateTypeCode;
+    /**
+     * @var string Optionally set a specific tax code this rate applies to. Tax codes identify product or service categories for  taxation.
+     */
+    public $taxCode;
+    /**
+     * @var string Optionally set a specific tariff code this rate applies to. Tariff codes are used for cross-border and customs  taxation.
+     */
+    public $tariffCode;
+    /**
+     * @var string Optionally set a specific entity use code this rate applies to. Entity use codes describe customer usage such  as resale, manufacturing, or government use.
+     */
+    public $entityUseCode;
+    /**
+     * @var string Optionally set a different effective date for this rate. This date cannot be earlier than  the base effective date set for the entire custom tax.
+     */
+    public $effectiveDate;
+    /**
+     * @var string Optionally set a different expiration date for this rate. This date cannot be later than  the base expiration date set for the entire custom tax.
+     */
+    public $endDate;
+    /**
+     * @var string Optionally set the currency code to use for this rate. When omitted, the rate uses the transaction's  currency.
+     */
+    public $currencyCode;
+    /**
+     * @var string Optionally override the unit of basis for this specific rate. If not specified, the rate uses the custom tax  default unit of basis.
+     */
+    public $unitOfBasis;
+    /**
+     * @var int Optionally override the unit of measurement for this specific rate. If not specified, the rate uses the  custom tax default unit of measurement.    For a list of units of measurement, use the [ListUnitsOfMeasurement API](https://developer.avalara.com/api-reference/avatax/rest/v2/methods/Definitions/ListUnitOfMeasurement/).
+     */
+    public $uomId;
+    /**
+     * @var boolean Whether this rate applies to all child jurisdictions or only the specified one. When true, the rate is applied  to every jurisdiction beneath the one identified by `jurisCode`; when false or null, only the exact  jurisdiction is matched.
+     */
+    public $isAllJuris;
+    /**
+     * @var string[] Optional advanced settings for this rate. The allowed values depend on the tax type and are documented  separately.
+     */
+    public $options;
+}
+/**
+ * Describes a single taxability override row for a custom tax.
+ * Pattern matching is performed on the optional criteria to map taxability values to jurisdictions,
+ * where omitted values are treated as wildcards.
+ * <br>
+ * This is the input variant used when creating or updating a custom tax. Each taxability
+ * row defines whether an item is taxable or not, optionally scoped to a specific
+ * jurisdiction, tax code, tariff code, or entity use code.
+ * Swagger Name: AvaTaxClient
+ */
+class CustomTaxTaxabilityInputModel
+{
+    /**
+     * @var boolean Whether this tax treatment sets an item as taxable or not taxable. When true, items matching the other  criteria are taxable under this custom tax; when false, they are explicitly marked as not taxable.
+     */
+    public $taxable;
+    /**
+     * @var float Optionally specify the maximum taxable amount. Any portion of the base above this cap is not taxed under this  taxability treatment.
+     */
+    public $cap;
+    /**
+     * @var float Optionally specify the per-unit threshold that must be met to apply this tax treatment. If the line amount is  below the threshold, this treatment does not apply.
+     */
+    public $threshold;
+    /**
+     * @var string Optionally set the type of jurisdiction this tax treatment applies to, e.g. State or City. When combined with  `jurisCode`, the taxability is scoped to the matching jurisdiction only. (See JurisdictionType::* for a list of allowable values)
+     */
+    public $jurisdictionTypeId;
+    /**
+     * @var string Optionally set the specific jurisdiction this tax treatment applies to. This should be one of the  jurisdictions defined on the parent custom tax.
+     */
+    public $jurisCode;
+    /**
+     * @var string The rate type to assign as part of this tax treatment.
+     */
+    public $rateTypeCode;
+    /**
+     * @var string Optionally set a specific tax code this tax treatment applies to. Tax codes identify product or service  categories for taxation.
+     */
+    public $taxCode;
+    /**
+     * @var string Optionally set a specific tariff code this tax treatment applies to. Tariff codes are used for cross-border  and customs taxation.
+     */
+    public $tariffCode;
+    /**
+     * @var string Optionally set a specific entity use code this tax treatment applies to. Entity use codes describe customer  usage such as resale, manufacturing, or government use.
+     */
+    public $entityUseCode;
+    /**
+     * @var string Optionally set a different effective date for this tax treatment. This date cannot be earlier  than the base effective date set for the entire custom tax.
+     */
+    public $effectiveDate;
+    /**
+     * @var string Optionally set a different expiration date for this tax treatment. This date cannot be later  than the base expiration date set for the entire custom tax.
+     */
+    public $endDate;
+    /**
+     * @var string Optionally set the currency code to use for this tax treatment.
+     */
+    public $currencyCode;
+    /**
+     * @var boolean Whether this tax treatment applies to all child jurisdictions or only the specified one. When true, the  treatment is applied to every jurisdiction beneath the one identified by `jurisCode`; when false or null, only  the exact jurisdiction is matched.
+     */
+    public $isAllJuris;
+    /**
+     * @var string Optionally override the sourcing to Origin, Destination, or blank (default). Sourcing controls which location  of the transaction (origin or destination) is used to evaluate this tax treatment.
+     */
+    public $sourcing;
+    /**
+     * @var string[] Optional advanced settings for this tax treatment. The allowed values depend on the tax type and are  documented separately.
+     */
+    public $options;
+}
+/**
+ * Describes a single taxability override row for a custom tax.
+ * Pattern matching is performed on the optional criteria to map taxability values to jurisdictions,
+ * where omitted values are treated as wildcards.
+ * <br>
+ * This is the output variant returned by Custom Tax read endpoints. Each taxability row
+ * defines whether an item is taxable or not, optionally scoped to a specific jurisdiction,
+ * tax code, tariff code, or entity use code.
+ * Swagger Name: AvaTaxClient
+ */
+class CustomTaxTaxabilityOutputModel
+{
+    /**
+     * @var boolean Whether this tax treatment sets an item as taxable or not taxable. When true, items matching the other  criteria are taxable under this custom tax; when false, they are explicitly marked as not taxable.
+     */
+    public $taxable;
+    /**
+     * @var float Optionally specify the maximum taxable amount. Any portion of the base above this cap is not taxed under this  taxability treatment.
+     */
+    public $cap;
+    /**
+     * @var float Optionally specify the per-unit threshold that must be met to apply this tax treatment. If the line amount is  below the threshold, this treatment does not apply.
+     */
+    public $threshold;
+    /**
+     * @var string Optionally set the type of jurisdiction this tax treatment applies to, e.g. State or City. When combined with  `jurisCode`, the taxability is scoped to the matching jurisdiction only. (See JurisdictionType::* for a list of allowable values)
+     */
+    public $jurisdictionTypeId;
+    /**
+     * @var string Optionally set the specific jurisdiction this tax treatment applies to. This should be one of the  jurisdictions defined on the parent custom tax.
+     */
+    public $jurisCode;
+    /**
+     * @var string The rate type to assign as part of this tax treatment.
+     */
+    public $rateTypeCode;
+    /**
+     * @var string Optionally set a specific tax code this tax treatment applies to. Tax codes identify product or service  categories for taxation.
+     */
+    public $taxCode;
+    /**
+     * @var string Optionally set a specific tariff code this tax treatment applies to. Tariff codes are used for cross-border  and customs taxation.
+     */
+    public $tariffCode;
+    /**
+     * @var string Optionally set a specific entity use code this tax treatment applies to. Entity use codes describe customer  usage such as resale, manufacturing, or government use.
+     */
+    public $entityUseCode;
+    /**
+     * @var string Optionally set a different effective date for this tax treatment. This date cannot be earlier  than the base effective date set for the entire custom tax.
+     */
+    public $effectiveDate;
+    /**
+     * @var string Optionally set a different expiration date for this tax treatment. This date cannot be later  than the base expiration date set for the entire custom tax.
+     */
+    public $endDate;
+    /**
+     * @var string Optionally set the currency code to use for this tax treatment.
+     */
+    public $currencyCode;
+    /**
+     * @var boolean Whether this tax treatment applies to all child jurisdictions or only the specified one. When true, the  treatment is applied to every jurisdiction beneath the one identified by `jurisCode`; when false or null, only  the exact jurisdiction is matched.
+     */
+    public $isAllJuris;
+    /**
+     * @var string Optionally override the sourcing to Origin, Destination, or blank (default). Sourcing controls which location  of the transaction (origin or destination) is used to evaluate this tax treatment.
+     */
+    public $sourcing;
+    /**
+     * @var string[] Optional advanced settings for this tax treatment. The allowed values depend on the tax type and are  documented separately.
+     */
+    public $options;
 }
 /**
  * A Customer's linked attribute denoting what features applied to the customer. A customer can
@@ -4703,25 +6697,6 @@ class CustomerAttributeModel
      * @var boolean A flag denotes that this attribute can't be removed/added to a customer record
      */
     public $isChangeable;
-}
-/**
- * Customer job model. This is exposed in the URL's `$includes`.
- * Swagger Name: AvaTaxClient
- */
-class CustomerJobModel
-{
-    /**
-     * @var int The unique ID number of this customer's job.
-     */
-    public $id;
-    /**
-     * @var int The job number of this customer.
-     */
-    public $jobNumber;
-    /**
-     * @var string The job name of this customer.
-     */
-    public $name;
 }
 /**
  * Represents a customer to whom you sell products and/or services.
@@ -4850,10 +6825,6 @@ class CustomerModel
      */
     public $histories;
     /**
-     * @var CustomerJobModel[] A list of jobs for this customer.
-     */
-    public $jobs;
-    /**
      * @var CertificateLogModel[] A list of logs for this customer.
      */
     public $logs;
@@ -4900,6 +6871,14 @@ class CustomerSupplierCountryParamModel
      * @var boolean 
      */
     public $isRegisteredThroughFiscalRep;
+    /**
+     * @var string VAT number for the customer/supplier in this country
+     */
+    public $vatNumber;
+    /**
+     * @var int Status of VAT number validation (0=NotValidated, 1=Valid, 2=Invalid, 3=Unverifiable, 4=ValidationError, 5=UnsupportedCountry)
+     */
+    public $vatNumberStatus;
 }
 /**
  * Represents a parameter associated with a company.
@@ -4919,6 +6898,113 @@ class CustomerSupplierModel
      * @var string CustomerCode
      */
     public $customerCode;
+}
+/**
+ * Represents a customer with its country parameter information.
+ * This model combines CustomerSupplier and CustomerSupplierCountryParam data.
+ * Swagger Name: AvaTaxClient
+ */
+class CustomerSupplierWithCountryParamModel
+{
+    /**
+     * @var int Customer ID
+     */
+    public $customerId;
+    /**
+     * @var string Customer Code
+     */
+    public $customerCode;
+    /**
+     * @var int Company ID
+     */
+    public $companyId;
+    /**
+     * @var int Customer Type ID (1=Customer, 2=Supplier)
+     */
+    public $customerTypeId;
+    /**
+     * @var int Customer Supplier Country Parameter ID
+     */
+    public $customerSupplierCountryParamId;
+    /**
+     * @var string Country code
+     */
+    public $country;
+    /**
+     * @var boolean Whether the customer is established in this country
+     */
+    public $isEstablished;
+    /**
+     * @var string Business Identification Number
+     */
+    public $businessIdentificationNo;
+    /**
+     * @var boolean Whether registered through fiscal representative
+     */
+    public $isRegisteredThroughFiscalRep;
+    /**
+     * @var string VAT number for the customer in this country
+     */
+    public $vatNumber;
+    /**
+     * @var int Status of VAT number validation (0=NotValidated, 1=Valid, 2=Invalid, 3=Unverifiable, 4=ValidationError, 5=UnsupportedCountry)
+     */
+    public $vatNumberStatus;
+}
+/**
+ * Represents a VAT Number record for a company.
+ * Swagger Name: AvaTaxClient
+ */
+class CustomerVatNumberModel
+{
+    /**
+     * @var int Unique identifier for the VAT number record
+     */
+    public $id;
+    /**
+     * @var int Company ID associated with this VAT number
+     */
+    public $companyId;
+    /**
+     * @var string VAT identification number
+     */
+    public $vatNumber;
+    /**
+     * @var string User input business/company name
+     */
+    public $businessName;
+    /**
+     * @var string ISO 2-character country code
+     */
+    public $country;
+    /**
+     * @var int VAT number validation status: 0=NotValidated, 1=Valid, 2=Invalid, 3=Error
+     */
+    public $vatNumberStatus;
+    /**
+     * @var string Registered business name from the validation service (VIES for EU/NI, ABR for Australia)
+     */
+    public $registeredBusinessName;
+    /**
+     * @var int Business name comparison status: 0=NotValidated, 1=Valid, 2=Invalid, 3=Error
+     */
+    public $businessNameStatus;
+    /**
+     * @var string Last validation timestamp
+     */
+    public $validationDate;
+    /**
+     * @var string Validation scheme: 'VIES' for EU/NI VAT, 'ABN' for Australia.
+     */
+    public $validationSource;
+    /**
+     * @var string Date/time when this record was created
+     */
+    public $createdDate;
+    /**
+     * @var string Date/time when this record was last modified
+     */
+    public $modifiedDate;
 }
 /**
  * Model with options for adding a new filing calendar
@@ -5120,6 +7206,21 @@ class CycleSafeOptionResultModel
      * @var FrequencyAvailableModel[] Frequencies Available
      */
     public $frequenciesAvailable;
+}
+/**
+ * Represents a single data quality issue detected for an item during tax code recommendation.
+ * Swagger Name: AvaTaxClient
+ */
+class DataQualityIssueModel
+{
+    /**
+     * @var string The data quality issue code. For example: "DQ_MISSING_PRODUCT_ATTRIBUTES".
+     */
+    public $code;
+    /**
+     * @var string A human-readable description of the data quality issue.  May be null when no description is configured for the code.
+     */
+    public $description;
 }
 /**
  * Data source object
@@ -5469,558 +7570,6 @@ class DomainNameViewModel
     public $domainName;
 }
 /**
- * Represents the definition and schema of a Dynamic Rule component.
- * Swagger Name: AvaTaxClient
- */
-class DynamicRuleComponentDefinitionModel
-{
-    /**
-     * @var string The primary type of the component, determining its role in the rule execution.  This is typically one of the following: Condition, Action, or Variable. (See DynamicRuleComponentType::* for a list of allowable values)
-     */
-    public $type;
-    /**
-     * @var string The specific subtype of the component, providing more detailed classification  within the main type. For example, a Condition type might have subtypes like  MatchCustomerCode, MatchProductCode, etc.  The subtype determines the expected format of the data property. (See DynamicRuleComponentSubtype::* for a list of allowable values)
-     */
-    public $subtype;
-    /**
-     * @var string Display name of this component
-     */
-    public $name;
-    /**
-     * @var string A description of the component's purpose and usage
-     */
-    public $description;
-    /**
-     * @var string The JSON schema defining the component's configuration structure, as a string
-     */
-    public $dataSchema;
-    /**
-     * @var string[] The execution steps in which the component is usable
-     */
-    public $validSteps;
-    /**
-     * @var string[] Array of node subtypes which are required to be present when this node type is present
-     */
-    public $requires;
-}
-/**
- * Represents a component within a Dynamic Rule definition.
- * Components define the logic and flow of a rule, and include condition nodes, action nodes, and rule-wide variables.
- * Swagger Name: AvaTaxClient
- */
-class DynamicRuleComponentInputModel
-{
-    /**
-     * @var string Unique identifier for the component.  This ID is used to reference the component and establish connections  between components via the 'next' property.
-     */
-    public $id;
-    /**
-     * @var string The primary type of the component, determining its role in the rule execution.  This is typically one of the following: Condition, Action, or Variable. (See DynamicRuleComponentType::* for a list of allowable values)
-     */
-    public $type;
-    /**
-     * @var string The specific subtype of the component, providing more detailed classification  within the main type. For example, a Condition type might have subtypes like  MatchCustomerCode, MatchProductCode, etc.  The subtype determines the expected format of the data property. (See DynamicRuleComponentSubtype::* for a list of allowable values)
-     */
-    public $subtype;
-    /**
-     * @var string JSON-formatted string containing the configuration data for the component.  The structure of this data varies based on the component type and subtype.  For example, a MatchCustomerCode condition might contain an array of customer codes to match against.
-     */
-    public $data;
-    /**
-     * @var string[] Array of component IDs that represent the next components in the rule execution flow.  This property defines the outgoing edges in the rule graph, allowing for  conditional branching and sequential processing of components.
-     */
-    public $next;
-}
-/**
- * Represents a component within a Dynamic Rule definition.
- * Components define the logic and flow of a rule, and include condition nodes, action nodes, and rule-wide variables.
- * Swagger Name: AvaTaxClient
- */
-class DynamicRuleComponentOutputModel
-{
-    /**
-     * @var string Unique identifier for the component.  This ID is used to reference the component and establish connections  between components via the 'next' property.
-     */
-    public $id;
-    /**
-     * @var string The primary type of the component, determining its role in the rule execution.  This is typically one of the following: Condition, Action, or Variable. (See DynamicRuleComponentType::* for a list of allowable values)
-     */
-    public $type;
-    /**
-     * @var string The specific subtype of the component, providing more detailed classification  within the main type. For example, a Condition type might have subtypes like  MatchCustomerCode, MatchProductCode, etc.  The subtype determines the expected format of the data property. (See DynamicRuleComponentSubtype::* for a list of allowable values)
-     */
-    public $subtype;
-    /**
-     * @var string JSON-formatted string containing the configuration data for the component.  The structure of this data varies based on the component type and subtype.  For example, a MatchCustomerCode condition might contain an array of customer codes to match against.
-     */
-    public $data;
-    /**
-     * @var string[] Array of component IDs that represent the next components in the rule execution flow.  This property defines the outgoing edges in the rule graph, allowing for  conditional branching and sequential processing of components.
-     */
-    public $next;
-}
-/**
- * Represents the definition of a Dynamic Rule, which defines its execution flow.
- * Swagger Name: AvaTaxClient
- */
-class DynamicRuleDefinitionInputModel
-{
-    /**
-     * @var DynamicRuleComponentInputModel[] Define fixed components with rule-wide scope
-     */
-    public $variables;
-    /**
-     * @var DynamicRuleComponentInputModel[] Define components which make up the execution graph
-     */
-    public $nodes;
-}
-/**
- * Represents the definition of a Dynamic Rule, which defines its execution flow.
- * Swagger Name: AvaTaxClient
- */
-class DynamicRuleDefinitionOutputModel
-{
-    /**
-     * @var DynamicRuleComponentOutputModel[] Define fixed components with rule-wide scope
-     */
-    public $variables;
-    /**
-     * @var DynamicRuleComponentOutputModel[] Define components which make up the execution graph
-     */
-    public $nodes;
-}
-/**
- * Represents an enumeration value with title and value.
- * Swagger Name: AvaTaxClient
- */
-class DynamicRuleEnumValueModel
-{
-    /**
-     * @var string The display title for the enum value.
-     */
-    public $title;
-    /**
-     * @var string The actual enum value.
-     */
-    public $value;
-}
-/**
- * Represents the a field available in the Dynamic Rules interface.
- * Swagger Name: AvaTaxClient
- */
-class DynamicRuleFieldDefinitionModel
-{
-    /**
-     * @var string The internal name of the field. This is also the field's name as it appears in tokens.
-     */
-    public $name;
-    /**
-     * @var string Formatted display or "nice" name of the field.
-     */
-    public $title;
-    /**
-     * @var string A description of the field's usage and purpose.
-     */
-    public $description;
-    /**
-     * @var string The category of the field; useful for filtering.
-     */
-    public $category;
-    /**
-     * @var DynamicRuleFieldLevelDefinitionModel 
-     */
-    public $documentLevel;
-    /**
-     * @var DynamicRuleFieldLevelDefinitionModel 
-     */
-    public $lineLevel;
-}
-/**
- * Information about a field at a specific "level" (Document or Line).
- * Swagger Name: AvaTaxClient
- */
-class DynamicRuleFieldLevelDefinitionModel
-{
-    /**
-     * @var string The JSON type of the field.
-     */
-    public $type;
-    /**
-     * @var string The internal expression type of the field.
-     */
-    public $expressionType;
-    /**
-     * @var boolean Whether the field is deprecated or not.
-     */
-    public $deprecated;
-    /**
-     * @var DynamicRuleEnumValueModel[] Optional list of enumerated values.
-     */
-    public $anyOf;
-    /**
-     * @var string[] The execution steps in which the field is readable.
-     */
-    public $readSteps;
-    /**
-     * @var boolean Whether the field is read-only.
-     */
-    public $readOnly;
-    /**
-     * @var string[] The execution steps in which the field is writable.
-     */
-    public $writeSteps;
-    /**
-     * @var boolean Whether the field is write-only.
-     */
-    public $writeOnly;
-}
-/**
- * Represents a tax rule that is generated or affected by a dynamic rule.
- * This model mirrors structure of a standard tax rule with relevant fields.
- * Swagger Name: AvaTaxClient
- */
-class DynamicRuleGeneratedTaxRuleModel
-{
-    /**
-     * @var int The unique ID number of the company that owns this tax rule.
-     */
-    public $companyId;
-    /**
-     * @var string For rules that apply to a specific tax code only, this specifies which tax code is affected by this rule.     The `RateOverrideRule`, `BaseRule`, and `ExemptEntityRule` rule types can be applied to all tax codes. To  make a rule that applies to all tax codes, leave both fields blank.     The `ProductTaxabilityRule` rule must be associated with a tax code.
-     */
-    public $taxCode;
-    /**
-     * @var string For U.S. tax rules, this is the state's Federal Information Processing Standard (FIPS) code.     This field is required for rules that apply to specific jurisdictions in the United States. It is not required  if you set the `isAllJuris` flag to true.
-     */
-    public $stateFIPS;
-    /**
-     * @var string The name of the jurisdiction to which this tax rule applies.
-     */
-    public $jurisName;
-    /**
-     * @var string The code of the jurisdiction to which this tax rule applies.
-     */
-    public $jurisCode;
-    /**
-     * @var string The type of the jurisdiction to which this tax rule applies.     Custom tax rules can apply to a specific jurisdiction or to all jurisdictions.     To make a custom tax rule for US or Canada that applies to all jurisdictions of a specific type, see the `isAllJuris`  field for more information. (See JurisdictionType::* for a list of allowable values)
-     */
-    public $jurisdictionTypeId;
-    /**
-     * @var string Some tax type groups contain multiple different types of tax. To create a rule that affects only one  type of tax within a tax type group, set this value to the code matching the specific tax type within  that group. The custom tax rule will then only apply to taxes calculated for that specific type.     For rules that affect all tax types, use the value `A` to match `All` tax types within that group.
-     */
-    public $taxTypeId;
-    /**
-     * @var string Indicates the code of the tax type that applies to this rule.
-     */
-    public $taxTypeCode;
-    /**
-     * @var string This type value determines the behavior of the tax rule.
-     */
-    public $taxRuleTypeId;
-    /**
-     * @var string Indicates the code of the rate type that applies to this rule.     If you specify a value in the rateTypeCode field, this rule will cause tax lines that are affected by the rule  to change to a different rate type code.
-     */
-    public $rateTypeCode;
-    /**
-     * @var boolean Allows you to make tax rules apply to lower jurisdictions. This feature is only available in the United States and Canada.     * In the United States, this value can be used for rules written at the `State` jurisdictional level. If set to `true`, this rule will at the state level, county level, city level, and special jurisdiction level.  * In Canada, this value can be used for rules written at the `Country` or `State` jurisdictional levels. If set to `true`, this rule will at all lower jurisdictional levels.     For any other use case, this value must be `false`.
-     */
-    public $isAllJuris;
-    /**
-     * @var float This field has different behavior based on the type of the tax rule.     * For a product taxability rule, this value is either 1 or 0, indicating taxable or non-taxable.  * For a rate override rule, this value is the corrected rate stored as a decimal, for example, a rate of 5% would be stored as 0.05 decimal. If you use the special value of 1.0, only the cap and threshold values will be applied and the rate will be left alone.
-     */
-    public $value;
-    /**
-     * @var float The maximum cap for the price of this item according to this rule. Any amount above this cap will not be subject to this rule.     For example, if you must pay 5% of a product's value up to a maximum value of $1000, you would set the `cap` to `1000.00` and the `value` to `0.05`.
-     */
-    public $cap;
-    /**
-     * @var float The per-unit threshold that must be met before this rule applies.     For example, if your product is nontaxable unless it is above $100 per product, you would set the `threshold` value to `100`. In this case, the rate  for the rule would apply to the entire amount above $100.     You can also create rules that make the entire product taxable if it exceeds a threshold, but is nontaxable  if it is below the threshold. To choose this, set the `options` field to the value `TaxAll`.
-     */
-    public $threshold;
-    /**
-     * @var string The first date at which this rule applies. If `null`, this rule will apply to all dates prior to the end date.
-     */
-    public $effectiveDate;
-    /**
-     * @var string The last date for which this rule applies. If `null`, this rule will apply to all dates after the effective date.
-     */
-    public $endDate;
-    /**
-     * @var string A friendly name for this tax rule.
-     */
-    public $description;
-    /**
-     * @var string The entity use code to which this rule applies.
-     */
-    public $entityUseCode;
-    /**
-     * @var string The sourcing types to which this rule applies.
-     */
-    public $sourcing;
-    /**
-     * @var string For U.S. tax rules, this is the county's Federal Information Processing Standard (FIPS) code.     This field is required for rules that apply to specific jurisdictions in the United States. It is not required  if you set the `isAllJuris` flag to true.
-     */
-    public $countyFIPS;
-    /**
-     * @var string Name or ISO 3166 code identifying the country where this rule will apply.     This field supports many different country identifiers:   * Two character ISO 3166 codes   * Three character ISO 3166 codes   * Fully spelled out names of the country in ISO supported languages   * Common alternative spellings for many countries
-     */
-    public $country;
-    /**
-     * @var string Name or ISO 3166 code identifying the region where this rule will apply.     This field supports many different region identifiers:   * Two and three character ISO 3166 region codes   * Fully spelled out names of the region in ISO supported languages   * Common alternative spellings for many regions
-     */
-    public $region;
-    /**
-     * @var string This field has different behavior based on the type of rule.     * For a product taxability rule, if the rule applies to an item, this value will override the tax type group of the original product.  * For other rules, this value determines what tax type groups will be affected by the rule.
-     */
-    public $taxTypeGroup;
-    /**
-     * @var string This field has different behavior based on the type of rule.     * For a product taxability rule, if the rule applies to an item, this value will override the tax sub type of the original product.  * For other rules, this value determines what tax sub types will be affected by the rule.
-     */
-    public $taxSubType;
-    /**
-     * @var string Supports custom options for your tax rule.
-     */
-    public $options;
-}
-/**
- * A Dynamic Rule is a type of a custom rule which is similar to an Advanced Rule, but
- * has a graph-based execution flow made up of modular Conditions and Actions that may
- * be linked to one or more traditional custom Tax Rules.
- * Swagger Name: AvaTaxClient
- */
-class DynamicRuleInputModel
-{
-    /**
-     * @var DynamicRuleDefinitionInputModel 
-     */
-    public $definition;
-    /**
-     * @var string The name of the execution
-     */
-    public $name;
-    /**
-     * @var string The description of the execution
-     */
-    public $description;
-    /**
-     * @var string The start date when the execution is valid
-     */
-    public $effectiveDate;
-    /**
-     * @var string The end date when the execution is valid
-     */
-    public $endDate;
-    /**
-     * @var boolean Whether the execution is enabled
-     */
-    public $enabled;
-    /**
-     * @var boolean Whether to continue execution if this rule fails
-     */
-    public $continueOnError;
-}
-/**
- * A Dynamic Rule is a type of a custom rule which is similar to an Advanced Rule, but
- * has a graph-based execution flow made up of modular Conditions and Actions that may
- * be linked to one or more traditional custom Tax Rules.
- * Swagger Name: AvaTaxClient
- */
-class DynamicRuleOutputModel
-{
-    /**
-     * @var int Unique identifier for the execution
-     */
-    public $id;
-    /**
-     * @var DynamicRuleDefinitionOutputModel 
-     */
-    public $definition;
-    /**
-     * @var int The company ID of the execution
-     */
-    public $companyId;
-    /**
-     * @var string The name of the execution
-     */
-    public $name;
-    /**
-     * @var string The description of the execution
-     */
-    public $description;
-    /**
-     * @var string The start date when the execution is valid
-     */
-    public $effectiveDate;
-    /**
-     * @var string The end date when the execution is valid
-     */
-    public $endDate;
-    /**
-     * @var boolean Whether the execution is enabled
-     */
-    public $enabled;
-    /**
-     * @var boolean Whether to continue execution if this rule fails
-     */
-    public $continueOnError;
-    /**
-     * @var boolean Whether the rule is deleted
-     */
-    public $isDeleted;
-    /**
-     * @var int Version number of the rule
-     */
-    public $version;
-    /**
-     * @var string The date when the execution was created
-     */
-    public $createdDate;
-    /**
-     * @var int The user who created the execution
-     */
-    public $createdUserId;
-    /**
-     * @var string The date when the execution was last modified
-     */
-    public $modifiedDate;
-    /**
-     * @var int The user who last modified the execution
-     */
-    public $modifiedUserId;
-}
-/**
- * Model for constructing a simple template graph based on user selected node subtypes
- * Swagger Name: AvaTaxClient
- */
-class DynamicRuleTemplateRequestModel
-{
-    /**
-     * @var string[] The node types that must be included in the resulting template
-     */
-    public $nodeSubtypes;
-}
-/**
- * Represents a valid expression token in Dynamic Rules, i.e. the variables, delimited by double curly braces,
- * that may be used when performing string manipulation or evaluating formulas within a Dynamic Rule.
- * Swagger Name: AvaTaxClient
- */
-class DynamicRuleTokenDefinitionModel
-{
-    /**
-     * @var string Full contents of the token, including the prefix, but excluding functions.
-     */
-    public $token;
-    /**
-     * @var string The type of the token before evaluation. Usually this corresponds to the prefix.
-     */
-    public $tokenType;
-    /**
-     * @var string The type of the token after evaluation.
-     */
-    public $evaluatedType;
-    /**
-     * @var string Filterable token category.
-     */
-    public $category;
-    /**
-     * @var string Details about the token's purpose or usage.
-     */
-    public $description;
-}
-/**
- * Represents a single validation message for a dynamic rule.
- * Swagger Name: AvaTaxClient
- */
-class DynamicRuleValidationMessageModel
-{
-    /**
-     * @var string The severity level of the message (error, warning, or info).
-     */
-    public $level;
-    /**
-     * @var string The detailed message content.
-     */
-    public $message;
-    /**
-     * @var string An optional reference indicating what part of the rule or configuration this message pertains to.  This is usually a node identifier, but may be empty if the message is not related to a specific node.
-     */
-    public $refersTo;
-}
-/**
- * Represents a single step in the execution plan of a dynamic rule.
- * Swagger Name: AvaTaxClient
- */
-class DynamicRuleValidationPlanStepModel
-{
-    /**
-     * @var string Describes the stage or phase of calculation this step belongs to.  For example, "BeforeCalc".
-     */
-    public $step;
-    /**
-     * @var int The order in which this step will be executed.
-     */
-    public $order;
-    /**
-     * @var string[] A list of node identifiers that are part of this execution step, in the order they will be executed.  These refer to specific conditions or actions.
-     */
-    public $nodes;
-}
-/**
- * Represents the complete validation result for a dynamic rule, including a summary,
- * individual messages, an execution plan, and affected tax rules.
- * Swagger Name: AvaTaxClient
- */
-class DynamicRuleValidationResultModel
-{
-    /**
-     * @var DynamicRuleValidationSummaryModel 
-     */
-    public $summary;
-    /**
-     * @var DynamicRuleValidationMessageModel[] A list of detailed validation messages (errors, warnings, info).
-     */
-    public $messages;
-    /**
-     * @var DynamicRuleValidationPlanStepModel[] A list of steps outlining the execution plan for the dynamic rule.  This can help in understanding how the rule will be processed.
-     */
-    public $executionPlan;
-    /**
-     * @var DynamicRuleGeneratedTaxRuleModel[] A list of tax rules that would be generated or affected by this dynamic rule if it were saved.
-     */
-    public $taxRules;
-    /**
-     * @var string[] The list of lookup files used by this rule.
-     */
-    public $lookupFilesUsed;
-}
-/**
- * Represents a summary of the validation results for a dynamic rule.
- * Swagger Name: AvaTaxClient
- */
-class DynamicRuleValidationSummaryModel
-{
-    /**
-     * @var string A high-level message describing the overall validation status.  For example, "Errors are present, do not save rule."
-     */
-    public $message;
-    /**
-     * @var int The total number of errors found during validation.
-     */
-    public $errorCount;
-    /**
-     * @var int The total number of warnings found during validation.
-     */
-    public $warningCount;
-    /**
-     * @var int The total number of informational messages generated during validation.
-     */
-    public $infoCount;
-    /**
-     * @var int The total number of tax rules that would be generated or affected by this dynamic rule.
-     */
-    public $taxRuleCount;
-}
-/**
  * The resource model returned by the ECommerceTokenController's endpoints.
  * Swagger Name: AvaTaxClient
  */
@@ -6237,6 +7786,25 @@ class EcmsModel
     public $details;
 }
 /**
+ * The economic nexus threshold statuses evaluated for a company.
+ * Swagger Name: AvaTaxClient
+ */
+class EcoNexusThresholdsModel
+{
+    /**
+     * @var int The unique ID number of the company to which these threshold statuses belong.
+     */
+    public $companyId;
+    /**
+     * @var ThresholdStateSummaryModel[] The per-region threshold statuses for this company.  Empty when no threshold status has been evaluated for the company.
+     */
+    public $states;
+    /**
+     * @var string The UTC date and time when these threshold statuses were last updated.  Omitted when the age of the data is not known.
+     */
+    public $lastRefreshedAt;
+}
+/**
  * Represents a code describing the intended use for a product that may affect its taxability
  * Swagger Name: AvaTaxClient
  */
@@ -6343,6 +7911,40 @@ class ErrorDetail
      * @var string  (See SeverityLevel::* for a list of allowable values)
      */
     public $severity;
+}
+/**
+ * Information about the error that occurred
+ * Swagger Name: AvaTaxClient
+ */
+class ErrorInfo
+{
+    /**
+     * @var string Type of error that occurred (See ErrorCodeId::* for a list of allowable values)
+     */
+    public $code;
+    /**
+     * @var string Short one-line message to summaryize what went wrong
+     */
+    public $message;
+    /**
+     * @var string What object or service caused the error? (See ErrorTargetCode::* for a list of allowable values)
+     */
+    public $target;
+    /**
+     * @var ErrorDetail[] Array of detailed error messages
+     */
+    public $details;
+}
+/**
+ * Helper function for throwing known error response
+ * Swagger Name: AvaTaxClient
+ */
+class ErrorResult
+{
+    /**
+     * @var ErrorInfo 
+     */
+    public $error;
 }
 /**
  * Base model class for single error transaction delete request
@@ -6464,6 +8066,54 @@ class EventMessageResponse
     public $receiptHandle;
 }
 /**
+ * A single entry in a company's exemption matrix.
+ *  
+ * The exemption matrix holds, for each combination of exposure zone and exempt
+ * reason that a company has configured, the rule used to work out when a
+ * certificate for that combination expires, and the qualifying statement shown
+ * to the customer.
+ * Swagger Name: AvaTaxClient
+ */
+class ExemptionMatrixModel
+{
+    /**
+     * @var int A unique ID number representing this exemption matrix entry.
+     */
+    public $id;
+    /**
+     * @var int The ID number of the exposure zone this entry applies to.
+     */
+    public $exposureZoneId;
+    /**
+     * @var string The name of the exposure zone this entry applies to, for example "Alabama".
+     */
+    public $exposureZoneName;
+    /**
+     * @var string The Avalara tag of the exposure zone, for example "AV_US_AL".
+     */
+    public $exposureZoneTag;
+    /**
+     * @var int The ID number of the exempt reason this entry applies to.
+     */
+    public $exemptReasonId;
+    /**
+     * @var string The name of the exempt reason this entry applies to, for example "Resale".
+     */
+    public $exemptReasonName;
+    /**
+     * @var string The Avalara tag of the exempt reason, for example "AV_OO_RESL".
+     */
+    public $exemptReasonTag;
+    /**
+     * @var string The encoded rule used to calculate a certificate's expiration date from its  signed date. One of five markers, optionally combined with an interval:     * `IMM` - expires on the signed date.  * `NVR` - never expires; the expiration date is `9999-12-31`.  * `OVR` - no rule configured; an expiration date must be supplied when the   certificate is recorded, otherwise recording it fails.  * `EOM` - end of the signing month, rolling to the next month when that is   within 7 days of the signed date.  * `EOY` - end of the signing year, rolling to the next year when that is   within 31 days of the signed date.     An interval may appear on its own or combined with `EOM` / `EOY`:  `36 months` is added to the signed date; `EOM+2 years` applies the marker and  then adds the interval; `18 months+EOY` adds the interval and then rounds up.  An interval is a whole number followed by a unit, most commonly `days`,  `months` or `years` - for example `30 days`, `36 months`, `2 years`.
+     */
+    public $timeLength;
+    /**
+     * @var string The statement the customer qualifies themselves against when they request a  certificate for this exposure zone and exempt reason, for display to the  customer. Null when none is configured.
+     */
+    public $qualifyingStatement;
+}
+/**
  * An exemption reason defines why a certificate allows a customer to be exempt
  * for purposes of tax calculation. For a full list of defined exemption reasons,
  * please call the `ListCertificateExemptionReasons` API.
@@ -6534,11 +8184,11 @@ class ExportDocumentLineModel
      */
     public $currencyCode;
     /**
-     * @var int Number of partitions (2 - 250) to split the report into.  If a value is provided for this property, a value must also be provided for the partition property.
+     * @var int DEPRECATED - Date: 02/18/2026, Version: 26.3.0, Message: This field is deprecated. Please do not use it. This will be removed from the model on 08/18/2027.  Number of partitions (2 - 250) to split the report into.  If a value is provided for this property, a value must also be provided for the partition property.
      */
     public $numberOfPartitions;
     /**
-     * @var int The zero-based partition number to retrieve in this export request.  If a value is provided for this property, a value must also be provided for the numberOfPartitions property.
+     * @var int DEPRECATED - Date: 02/18/2026, Version: 26.3.0, Message: This field is deprecated. Please do not use it. This will be removed from the model on 08/18/2027.  The zero-based partition number to retrieve in this export request.  If a value is provided for this property, a value must also be provided for the numberOfPartitions property.
      */
     public $partition;
     /**
@@ -6550,7 +8200,7 @@ class ExportDocumentLineModel
      */
     public $merchantSellerIdentifier;
     /**
-     * @var string DocumentStatus  For documentStatus, accepted values are: Saved, Posted, Committed, Cancelled (See DocumentStatus::* for a list of allowable values)
+     * @var string DocumentStatus  For documentStatus, accepted values are: Saved, Posted, Committed, Cancelled, Uncommitted, All.  Use All to include documents of every supported status. (See DocumentStatus::* for a list of allowable values)
      */
     public $documentStatus;
     /**
@@ -6597,6 +8247,54 @@ class ExportDocumentLineModel
      * @var boolean If true, include multi tax line details in the generated report.  If false, include document or document line in the generated report based on includeDocumentLineDetails.  Defaults to false if not specified.
      */
     public $includeMultiTaxLineDetails;
+    /**
+     * @var boolean If true, shows all transactions that are in the incorrect currency.  If false, hides all transactions that are in the incorrect currency.  Defaults to false if not specified.
+     */
+    public $incorrectCurrencyOnly;
+    /**
+     * @var boolean If true, shows all additional transaction attributes.  If false, hides all additional transaction attributes.  Defaults to false if not specified.
+     */
+    public $includeAdditionalAttributes;
+    /**
+     * @var boolean If true, shows all user defined fields.  If false, hides all user defined fields.  Defaults to false if not specified.
+     */
+    public $includeUserDefinedFields;
+    /**
+     * @var boolean If true, shows document level user defined fields.  If false, hides document level user defined fields.  Only honored for DocumentLineDetailAllTaxes and DocumentLineDetail reports.  Defaults to false if not specified.
+     */
+    public $isDocUdfFlag;
+    /**
+     * @var boolean If true, shows document line level user defined fields.  If false, hides document line level user defined fields.  Only honored for DocumentLineDetailAllTaxes and DocumentLineDetail reports.  Defaults to false if not specified.
+     */
+    public $isDLUdfFlag;
+    /**
+     * @var boolean If true, shows line level tax breakdown.  If false, hides line level tax breakdown.  Only honored for DocumentLineDetailAllTaxes and DocumentLineDetail reports.  Defaults to false if not specified.
+     */
+    public $isLineLevelTaxbreakdown;
+    /**
+     * @var string Sets the ImportId for Accounts Payable reports.  Defaults to an empty string if not specified.
+     */
+    public $importId;
+    /**
+     * @var boolean If true, filter using the user-defined field at the document line level.  If false, filter using the user-defined field at the document level.  Defaults to true if not specified.
+     */
+    public $filterAtLineLevel;
+    /**
+     * @var object Sets a user-defined field filter as a name/value pair.  Only one name/value pair is allowed.  Returns null if both name and value are not set.
+     */
+    public $udfFilter;
+    /**
+     * @var string[] The names of the jurisdictions for which document lines are fetched.  Defaults to null if not specified.
+     */
+    public $jurisdictionNames;
+    /**
+     * @var boolean If true, include Point of Order Acceptance (POA) and Point of Order Origin (POO) in the generated report.  If false, exclude POA and POO from the generated report.  Defaults to false if not specified.
+     */
+    public $includePOAandPOO;
+    /**
+     * @var int[] List of company IDs to include in the report.  Only supported for the Document Line and Document Line Detail reports  (reportSource = SNOWFLAKE with includeMultiTaxLineDetails = false) and the  Document Line Detail All Taxes report (reportSource = DOCUMENTLINEDETAILALLTAXES  with includeAdditionalAttributes = true).  If not specified, only the current company is included.
+     */
+    public $companyIds;
 }
 /**
  * Information about a physical area or zone in which a certificate can apply.
@@ -8055,6 +9753,17 @@ class FilterModel
     public $filter;
 }
 /**
+ * Represents a filter value that can be a string, array, or object
+ * Swagger Name: AvaTaxClient
+ */
+class FilterValue
+{
+    /**
+     * @var object The filter value - can be string, array, or object
+     */
+    public $value;
+}
+/**
  * Account Linkage Input model
  * Swagger Name: AvaTaxClient
  */
@@ -8616,6 +10325,25 @@ class FormMasterModel
      * @var string Unused
      */
     public $aliasForFormMasterId;
+}
+/**
+ * Represents the resolved extraction task information for a given form type.
+ * Swagger Name: AvaTaxClient
+ */
+class FormTypeMappingModel
+{
+    /**
+     * @var string The extraction task identifier resolved from the form type.
+     */
+    public $taskId;
+    /**
+     * @var string The form type that was resolved.
+     */
+    public $formType;
+    /**
+     * @var string The mapped key associated with the form type.
+     */
+    public $mappedKey;
 }
 /**
  * Represents a request for a free trial account for AvaTax.
@@ -9220,6 +10948,53 @@ class IsoRegionModel
     public $isRegionTaxable;
 }
 /**
+ * Represents input model for additional HS Code Duty Details request.
+ * Swagger Name: AvaTaxClient
+ */
+class ItemAdditionalHSCodeDutyInputModel
+{
+    /**
+     * @var int The unique ID of the item.
+     */
+    public $itemId;
+    /**
+     * @var int The unique ID of the company.
+     */
+    public $companyId;
+    /**
+     * @var string The country of import.
+     */
+    public $countryOfImport;
+    /**
+     * @var string The country of export.
+     */
+    public $countryOfExport;
+    /**
+     * @var string The country of origin.
+     */
+    public $countryOfOrigin;
+    /**
+     * @var string The manufacturer name.
+     */
+    public $manufacturerName;
+    /**
+     * @var string The country of import.
+     */
+    public $hscode;
+    /**
+     * @var boolean The country of import.
+     */
+    public $isAdditionalDuty;
+    /**
+     * @var string The import date to pin the duty snapshot (date-only, yyyy-MM-dd). Optional; the UI "Import date" maps to both startDate and endDate. If omitted, current date is sent downstream.
+     */
+    public $startDate;
+    /**
+     * @var string The import date to pin the duty snapshot (date-only, yyyy-MM-dd). Optional; the UI "Import date" maps to both startDate and endDate. If omitted, current date is sent downstream.
+     */
+    public $endDate;
+}
+/**
  * Represents a bulk upload input model.
  * Swagger Name: AvaTaxClient
  */
@@ -9307,6 +11082,10 @@ class ItemCatalogueInputModel
      * @var ItemParameterModel[] Parameters Attached to the Product
      */
     public $parameters;
+    /**
+     * @var ItemCustomParametersModel[] List of item custom parameters
+     */
+    public $customParameters;
 }
 /**
  * Item Catalogue output model.
@@ -9409,6 +11188,25 @@ class ItemClassificationOutputModel
     public $classificationEvent;
 }
 /**
+ * Class to accommodate Custom defined parameters
+ * Swagger Name: AvaTaxClient
+ */
+class ItemCustomParametersModel
+{
+    /**
+     * @var int The unique ID number of this item custom parameter
+     */
+    public $id;
+    /**
+     * @var string A unique code representing this item custom parameter.
+     */
+    public $name;
+    /**
+     * @var string The value of the custom parameter for this item.  When creating or updating an item, you can specify custom parameter values  to store additional metadata or business-specific information.
+     */
+    public $value;
+}
+/**
  * Input model of the HS code classification.
  * Swagger Name: AvaTaxClient
  */
@@ -9419,7 +11217,7 @@ class ItemHSCodeClassificationInputModel
      */
     public $itemId;
     /**
-     * @var string[] Country of destination for this HS code classification.
+     * @var string[] Country of destination for this HS code classification.  Please provide all the values as valid 2-letter ISO 3166 country code.  Refer to 'ListCountries' api to get valid country code for any country if needed.
      */
     public $countryOfDestinations;
     /**
@@ -9446,6 +11244,10 @@ class ItemHSCodeClassificationInputModel
      * @var boolean IsExportControl flag to identify cross border classification
      */
     public $isExportControl;
+    /**
+     * @var boolean Indicates whether this classification is for compliance purposes.
+     */
+    public $isCompliance;
     /**
      * @var string Instructions related to this item classification.
      */
@@ -9567,6 +11369,266 @@ class ItemHSCodeClassificationStatusOutputModel
     public $description;
 }
 /**
+ * Represents HS Code CVD (Countervailing Duty) and ADD (Anti-Dumping Duty) Details.
+ * Swagger Name: AvaTaxClient
+ */
+class ItemHSCodeCvdAddDetailModel
+{
+    /**
+     * @var string The type of duty (cvd, add, etc.).
+     */
+    public $type;
+    /**
+     * @var string The rate for this duty.
+     */
+    public $rate;
+    /**
+     * @var string The three-character currency code according to the country of import. For example, if the country is 'US' then the currency is 'USD'.
+     */
+    public $currency;
+    /**
+     * @var string The unit of measure.
+     */
+    public $uom;
+}
+/**
+ * Represents HS Code Duty Details for an item.
+ * Swagger Name: AvaTaxClient
+ */
+class ItemHSCodeDutyDetailModel
+{
+    /**
+     * @var int The unique ID of the HS Code Duty Detail.
+     */
+    public $id;
+    /**
+     * @var int The unique ID of the item.
+     */
+    public $itemId;
+    /**
+     * @var int The unique ID of the company.
+     */
+    public $companyId;
+    /**
+     * @var string The country of import.
+     */
+    public $countryOfImport;
+    /**
+     * @var string The country of export.
+     */
+    public $countryOfExport;
+    /**
+     * @var string The country of origin.
+     */
+    public $countryOfOrigin;
+    /**
+     * @var string The manufacturer name.
+     */
+    public $manufacturerName;
+    /**
+     * @var string The MFN rate.
+     */
+    public $mfnRate;
+    /**
+     * @var string The three-character currency code according to the country of import. For example, if the country is 'US' then the currency is 'USD'.
+     */
+    public $currency;
+    /**
+     * @var string The unit of measure.
+     */
+    public $uom;
+    /**
+     * @var string The import date the duty snapshot is effective for (date-only, yyyy-MM-dd). Optional; saved as-is on Create / Update and returned as null when no date is available.
+     */
+    public $effectiveDate;
+    /**
+     * @var float The effective duty rate as a decimal number (for example, 7.5).
+     */
+    public $effectiveRate;
+    /**
+     * @var string The effective rate formula passed to the UI as-is (for example, "90 * Count").
+     */
+    public $effectiveRateFormula;
+    /**
+     * @var string The date when this record was created.
+     */
+    public $createdDate;
+    /**
+     * @var int The user ID of the user who created this record.
+     */
+    public $createdUserId;
+    /**
+     * @var string The date when this record was last modified.
+     */
+    public $modifiedDate;
+    /**
+     * @var int The user ID of the user who last modified this record.
+     */
+    public $modifiedUserId;
+    /**
+     * @var ItemHSCodeFTADetailModel[] List of FTA details.
+     */
+    public $ftaDetails;
+    /**
+     * @var ItemHSCodeCvdAddDetailModel[] List of CVD/ADD details.
+     */
+    public $cvdAddDetails;
+    /**
+     * @var ItemHSCodePunitiveRateDetailModel[] List of punitive rate details.
+     */
+    public $punitiveRateDetails;
+    /**
+     * @var ItemHSCodeRestrictionDetailModel[] List of restriction details.
+     */
+    public $restrictionDetails;
+}
+/**
+ * Represents HS Code FTA (Free Trade Agreement) Details.
+ * Swagger Name: AvaTaxClient
+ */
+class ItemHSCodeFTADetailModel
+{
+    /**
+     * @var string The name of the FTA.
+     */
+    public $name;
+    /**
+     * @var string The rate for this FTA.
+     */
+    public $rate;
+    /**
+     * @var string The three-character currency code according to the country of import. For example, if the country is 'US' then the currency is 'USD'.
+     */
+    public $currency;
+    /**
+     * @var string The unit of measure.
+     */
+    public $uom;
+}
+/**
+ * Represents HS Code Punitive Rate Details.
+ * Swagger Name: AvaTaxClient
+ */
+class ItemHSCodePunitiveRateDetailModel
+{
+    /**
+     * @var string The rate for this punitive duty.
+     */
+    public $rate;
+    /**
+     * @var string The three-character currency code according to the country of import. For example, if the country is 'US' then the currency is 'USD'.
+     */
+    public $currency;
+    /**
+     * @var string The unit of measure.
+     */
+    public $uom;
+    /**
+     * @var boolean Whether this rate is stackable with other rates.
+     */
+    public $isStackable;
+    /**
+     * @var boolean Whether this is a tax on tax.
+     */
+    public $isTaxOnTax;
+}
+/**
+ * Represents HS Code Restriction Details.
+ * Swagger Name: AvaTaxClient
+ */
+class ItemHSCodeRestrictionDetailModel
+{
+    /**
+     * @var string The type of restriction.
+     */
+    public $type;
+    /**
+     * @var string The regulation governing this restriction.
+     */
+    public $regulation;
+    /**
+     * @var string The name of the restriction.
+     */
+    public $name;
+    /**
+     * @var string The summary of the restriction.
+     */
+    public $summary;
+    /**
+     * @var string The government agency responsible for this restriction.
+     */
+    public $governmentAgency;
+    /**
+     * @var string The compliance title.
+     */
+    public $complianceTitle;
+    /**
+     * @var string The compliance message.
+     */
+    public $complianceMessage;
+    /**
+     * @var string The compliance citation or reference.
+     */
+    public $complianceCitation;
+}
+/**
+ * A single failed row from an HS code verification batch request.
+ * Swagger Name: AvaTaxClient
+ */
+class ItemHSCodeVerificationFailedRowModel
+{
+    /**
+     * @var int Zero-based index of the element in the request array.
+     */
+    public $rowIndex;
+    /**
+     * @var string Item id for the row when available (string for JSON consistency).
+     */
+    public $itemId;
+    /**
+     * @var string[] All error descriptions for this row.
+     */
+    public $errors;
+    /**
+     * @var string Primary error code for the row (when available).
+     */
+    public $errorCode;
+}
+/**
+ * Represents a HsCodeClassification SLA Response for a given company.
+ * Swagger Name: AvaTaxClient
+ */
+class ItemHSCodeVerificationInputModel
+{
+    /**
+     * @var int The unique ID of this item.
+     */
+    public $itemId;
+    /**
+     * @var string The country code for HS code verification (2-letter ISO 3166 country code).
+     */
+    public $country;
+    /**
+     * @var string The HS code to verify.
+     */
+    public $hsCode;
+}
+/**
+ * Response for HS code verification batch requests. When Avalara.ItemMasterCoreService.Models.v2.ItemHSCodeVerificationOutputModel.failed is non-empty, no rows were persisted or published.
+ * Swagger Name: AvaTaxClient
+ */
+class ItemHSCodeVerificationOutputModel
+{
+    /**
+     * @var int Number of rows in the request (same as request array length).
+     */
+    public $total;
+    /**
+     * @var ItemHSCodeVerificationFailedRowModel[] Rows that failed validation; empty when the full batch was accepted.
+     */
+    public $failed;
+}
+/**
  * Item image output model with the image URL
  * Swagger Name: AvaTaxClient
  */
@@ -9671,7 +11733,7 @@ class ItemModel
      */
     public $taxCodeId;
     /**
-     * @var string The unique code string of the Tax Code that is applied when selling this item.  When creating or updating an item, you can either specify the Tax Code ID number or the Tax Code string;  you do not need to specify both values.
+     * @var string The unique code string of the Tax Code that is applied when selling this item.  When creating or updating an item, you can either specify the Tax Code ID number or the Tax Code string;  you do not need to specify both values.  Supports $filter (e.g. taxCode eq 'P0000000') for Avalara system tax codes.  For company-specific custom tax codes, filter by taxCodeId instead.
      */
     public $taxCode;
     /**
@@ -9730,6 +11792,10 @@ class ItemModel
      * @var ItemParameterModel[] List of item parameters.
      */
     public $parameters;
+    /**
+     * @var ItemCustomParametersModel[] List of item custom parameters
+     */
+    public $customParameters;
     /**
      * @var ItemTagDetailInputModel[] List of item tags.
      */
@@ -9971,6 +12037,124 @@ class ItemRestrictionOutputModel
     public $createdUserId;
 }
 /**
+ * Item Reverse Sync Event Definition Output Model
+ * Swagger Name: AvaTaxClient
+ */
+class ItemReverseSyncEventDefinitionOutputModel
+{
+    /**
+     * @var int Id
+     */
+    public $id;
+    /**
+     * @var string Name
+     */
+    public $name;
+    /**
+     * @var string Description
+     */
+    public $description;
+}
+/**
+ * Input model used to create a Connector Data Sync (reverse sync) webhook registration.
+ *  
+ * A registration tells Avalara which connector should be notified when an item-related
+ * event occurs (currently `HSCodeAssigned`), the callback URL to invoke, and the
+ * events the connector wishes to subscribe to.
+ * Swagger Name: AvaTaxClient
+ */
+class ItemReverseSyncRegistrationInputModel
+{
+    /**
+     * @var string The connector name. This value is also used as the OAuth scope for the registration.
+     */
+    public $connectorName;
+    /**
+     * @var string The webhook callback URL that the connector exposes to receive notifications.
+     */
+    public $url;
+    /**
+     * @var string The registration delivery channel (for example, Webhook). (See ItemReverseSyncTypeName::* for a list of allowable values)
+     */
+    public $typeName;
+    /**
+     * @var string The list of events this registration subscribes to. (See ItemReverseSyncEventType::* for a list of allowable values)
+     */
+    public $events;
+}
+/**
+ * Output model representing a Connector Data Sync (reverse sync) webhook registration.
+ * Swagger Name: AvaTaxClient
+ */
+class ItemReverseSyncRegistrationOutputModel
+{
+    /**
+     * @var int The unique identifier for this registration.
+     */
+    public $registrationId;
+    /**
+     * @var string The connector name. This value is also used as the OAuth scope for the registration.
+     */
+    public $connectorName;
+    /**
+     * @var int The Avalara company identifier that owns this registration.
+     */
+    public $companyId;
+    /**
+     * @var string The webhook callback URL that the connector exposes to receive notifications.
+     */
+    public $url;
+    /**
+     * @var string The registration delivery channel (for example, Webhook). (See ItemReverseSyncTypeName::* for a list of allowable values)
+     */
+    public $typeName;
+    /**
+     * @var boolean Indicates whether this registration is currently active.
+     */
+    public $isActive;
+    /**
+     * @var string The list of events this registration subscribes to. (See ItemReverseSyncEventType::* for a list of allowable values)
+     */
+    public $events;
+    /**
+     * @var string The date and time when this record was last modified.
+     */
+    public $modifiedDate;
+    /**
+     * @var int The user ID who last modified this record.
+     */
+    public $modifiedUserId;
+    /**
+     * @var string The date and time when this record was created.
+     */
+    public $createdDate;
+    /**
+     * @var int The user ID who created this record.
+     */
+    public $createdUserId;
+}
+/**
+ * Update model for an existing Connector Data Sync (reverse sync) webhook registration.
+ *  
+ * Only the fields included in the request body will be updated.
+ * Swagger Name: AvaTaxClient
+ */
+class ItemReverseSyncRegistrationUpdateModel
+{
+    /**
+     * @var string The webhook callback URL that the connector exposes to receive notifications.
+     */
+    public $url;
+    /**
+     * @var string The registration delivery channel (for example, Webhook). Omit to leave the persisted value unchanged. (See ItemReverseSyncTypeName::* for a list of allowable values)
+     */
+    public $typeName;
+    /**
+     * @var string The list of events this registration subscribes to. (See ItemReverseSyncEventType::* for a list of allowable values)
+     */
+    public $events;
+}
+/**
  * Status Output Model
  * Swagger Name: AvaTaxClient
  */
@@ -10158,6 +12342,126 @@ class ItemTaxCodeRecommendationStatusModel
     public $description;
 }
 /**
+ * One recommended tax code (code, level, and Indix description) for bulk tax code recommendation responses.
+ * Swagger Name: AvaTaxClient
+ */
+class ItemTaxcodeRecommendationBaseBatchOutputModel
+{
+    /**
+     * @var string Recommended TaxCode
+     */
+    public $taxCode;
+    /**
+     * @var string Recommended TaxCode Level
+     */
+    public $level;
+    /**
+     * @var string Recommended TaxCode description (from Indix)
+     */
+    public $taxCodeDescription;
+}
+/**
+ * Represents the output model containing the status and results of a tax code recommendation batch.
+ * Swagger Name: AvaTaxClient
+ */
+class ItemTaxcodeRecommendationBatchStatusOutputModel
+{
+    /**
+     * @var int The unique ID of the batch.
+     */
+    public $batchId;
+    /**
+     * @var string The current processing status of the batch.  Possible values: "Pending", "Processing", "Completed", "Failed", "Deleted"
+     */
+    public $batchStatus;
+    /**
+     * @var ItemTaxcodeRecommendationBatchesOutputModel[] The list of items with their tax code recommendations.  This property is populated only when the batch status is "Completed".
+     */
+    public $value;
+    /**
+     * @var string An optional message providing additional information about the batch.
+     */
+    public $message;
+}
+/**
+ * Represents an input model of a single item for tax code recommendation batches (both synchronous and asynchronous).
+ * Swagger Name: AvaTaxClient
+ */
+class ItemTaxcodeRecommendationBatchesInputModel
+{
+    /**
+     * @var int The unique ID of the item this recommendation request correlates to.  Optional for most callers; required per item when the request is sent with  the X-Avalara-Client: AVATAXUI header (recommendations are then persisted for that item).
+     */
+    public $itemId;
+    /**
+     * @var string A brief description of the item.
+     */
+    public $description;
+    /**
+     * @var string The category of the item.  For example: "Home > Kitchen > Mugs"
+     */
+    public $category;
+    /**
+     * @var string The type of item. (optional)  Examples: "Physical", "Digital", "Service", "Freight"
+     */
+    public $itemType;
+    /**
+     * @var string The Universal Product Code (UPC) associated with the item. (optional)
+     */
+    public $upc;
+    /**
+     * @var string A summary or detailed description of the item. (optional)
+     */
+    public $summary;
+}
+/**
+ * Represents the output model for tax code recommendation batches (both synchronous and asynchronous).
+ * Swagger Name: AvaTaxClient
+ */
+class ItemTaxcodeRecommendationBatchesOutputModel
+{
+    /**
+     * @var int The unique ID of the item this recommendation correlates to. Echoed back from the  request when supplied; correlation was previously purely positional.
+     */
+    public $itemId;
+    /**
+     * @var string A brief description of the item.
+     */
+    public $description;
+    /**
+     * @var string The category of the item.
+     */
+    public $category;
+    /**
+     * @var string The type of item. Examples: "Physical", "Digital", "Service", "Freight"
+     */
+    public $itemType;
+    /**
+     * @var string The Universal Product Code (UPC) associated with the item.
+     */
+    public $upc;
+    /**
+     * @var string A summary or detailed description of the item.
+     */
+    public $summary;
+    /**
+     * @var string The overall data quality label for the item (for example: "GOOD", "FAIR"). Populated for all callers.
+     */
+    public $dqLabel;
+    /**
+     * @var DataQualityIssueModel[] The list of data quality issues detected for the item. Populated for all callers.
+     */
+    public $dqIssues;
+    /**
+     * @var string The timestamp when this recommendation response was generated. Populated for all callers.
+     */
+    public $modifiedDate;
+    /**
+     * @var ItemTaxcodeRecommendationBaseBatchOutputModel[] The list of generated tax code recommendations for this item.
+     */
+    public $taxCodeRecommendations;
+}
+/**
  * Represents a item upload error model.
  * Swagger Name: AvaTaxClient
  */
@@ -10175,6 +12479,108 @@ class ItemUploadErrorModel
      * @var string[] List of errors for against given item code
      */
     public $errors;
+}
+/**
+ * A job associated with a certificate or customer. Used for $include=jobs on certificate/customer
+ * fetch APIs, and as the request/response body for the standalone Jobs CRUD endpoints.
+ * Swagger Name: AvaTaxClient
+ */
+class JobModel
+{
+    /**
+     * @var int The unique ID number of this job.
+     */
+    public $id;
+    /**
+     * @var string The job number of this job.
+     */
+    public $jobNumber;
+    /**
+     * @var string The name of this job.
+     */
+    public $name;
+    /**
+     * @var string The date when this job was created.
+     */
+    public $createdDate;
+    /**
+     * @var string The date when this job was last modified.
+     */
+    public $modifiedDate;
+    /**
+     * @var ExposureZoneModel 
+     */
+    public $exposureZone;
+    /**
+     * @var JobPhaseModel[] A list of phases associated with this job.     You can fetch this data by specifying `$include=phases` when calling a job fetch API.  Use `$include=phases,tasks` to also expand the tasks within each phase.
+     */
+    public $phases;
+}
+/**
+ * A phase within a certificate job.
+ * Swagger Name: AvaTaxClient
+ */
+class JobPhaseModel
+{
+    /**
+     * @var int The unique ID number of this phase.
+     */
+    public $id;
+    /**
+     * @var string The name of this phase.
+     */
+    public $name;
+    /**
+     * @var int The ID of the job this phase belongs to.
+     */
+    public $jobId;
+    /**
+     * @var string The unique code for this phase.
+     */
+    public $phaseCode;
+    /**
+     * @var string The date when this phase was created.
+     */
+    public $createdDate;
+    /**
+     * @var string The date when this phase was last modified.
+     */
+    public $modifiedDate;
+    /**
+     * @var JobTaskModel[] A list of tasks within this phase.
+     */
+    public $tasks;
+}
+/**
+ * A task within a certificate job phase.
+ * Swagger Name: AvaTaxClient
+ */
+class JobTaskModel
+{
+    /**
+     * @var int The unique ID number of this task.
+     */
+    public $id;
+    /**
+     * @var int The ID of the phase this task belongs to.
+     */
+    public $phaseId;
+    /**
+     * @var string The name of this task.
+     */
+    public $name;
+    /**
+     * @var string The unique code for this task.
+     */
+    public $taskCode;
+    /**
+     * @var string The date when this task was created.
+     */
+    public $createdDate;
+    /**
+     * @var string The date when this task was last modified.
+     */
+    public $modifiedDate;
 }
 /**
  * Represents JurisName Model
@@ -10566,6 +12972,37 @@ class JurisdictionRateTypeTaxTypeMappingModel
     public $endDate;
 }
 /**
+ * One tax type + subtype combination for a jurisdiction.
+ * Swagger Name: AvaTaxClient
+ */
+class JurisdictionTaxTypesAndSubTypesModel
+{
+    /**
+     * @var string ID of the tax type.
+     */
+    public $taxTypeId;
+    /**
+     * @var string Text description of the tax type.
+     */
+    public $taxTypeDescription;
+    /**
+     * @var string ID of the tax subtype.
+     */
+    public $taxSubTypeId;
+    /**
+     * @var string Text description of the tax subtype.
+     */
+    public $taxSubTypeDescription;
+    /**
+     * @var string Summary tax type display name derived from tax type and subtype.
+     */
+    public $jurisdictionTaxTypeSubtypeDescription;
+    /**
+     * @var RateTypesModel[] Populated when `$includeRateTypes=true` (default). Empty when rate types are omitted.
+     */
+    public $rateTypes;
+}
+/**
  * The model for liability parameters definitions
  * Swagger Name: AvaTaxClient
  */
@@ -10824,6 +13261,14 @@ class LocationModel
      */
     public $country;
     /**
+     * @var float Geospatial latitude measurement, in Decimal Degrees floating point format.  If provided along with longitude, these coordinates will be used for tax calculations  and will take precedence over the address fields.
+     */
+    public $latitude;
+    /**
+     * @var float Geospatial longitude measurement, in Decimal Degrees floating point format.  If provided along with latitude, these coordinates will be used for tax calculations  and will take precedence over the address fields.
+     */
+    public $longitude;
+    /**
      * @var boolean Set this flag to true to indicate that this is the default location for this company.
      */
     public $isDefault;
@@ -10906,6 +13351,22 @@ class LocationParameterModel
      * @var int The ID of the company location the parameter associated with.
      */
     public $locationId;
+    /**
+     * @var string The date when this record was created.
+     */
+    public $createdDate;
+    /**
+     * @var int The User ID of the user who created this record.
+     */
+    public $createdUserId;
+    /**
+     * @var string The date when this record was last modified.
+     */
+    public $modifiedDate;
+    /**
+     * @var int The User ID of the user who last modified this record.
+     */
+    public $modifiedUserId;
 }
 /**
  * Information about questions that the local jurisdictions require for each location
@@ -10992,6 +13453,22 @@ class LocationSettingModel
      * @var string The answer the user provided.
      */
     public $value;
+    /**
+     * @var string The date when this record was created.
+     */
+    public $createdDate;
+    /**
+     * @var int The User ID of the user who created this record.
+     */
+    public $createdUserId;
+    /**
+     * @var string The date when this record was last modified.
+     */
+    public $modifiedDate;
+    /**
+     * @var int The User ID of the user who last modified this record.
+     */
+    public $modifiedUserId;
 }
 /**
  * Tells you whether this location object has been correctly set up to the local jurisdiction's standards
@@ -11018,72 +13495,6 @@ class LockTransactionModel
      * @var boolean Set this value to be true to commit this transaction.  Committing a transaction allows it to be reported on a tax return. Uncommitted transactions will not be reported.
      */
     public $isLocked;
-}
-/**
- * Represents a verification request using Skyscraper for a company
- * Swagger Name: AvaTaxClient
- */
-class LoginVerificationInputModel
-{
-    /**
-     * @var int CompanyId that we are verifying the login information for
-     */
-    public $companyId;
-    /**
-     * @var int AccountId of the login verification
-     */
-    public $accountId;
-    /**
-     * @var string Region of the verification request
-     */
-    public $region;
-    /**
-     * @var string TaxFormCode for the verification request
-     */
-    public $taxFormCode;
-    /**
-     * @var string Username that we are using for verification
-     */
-    public $username;
-    /**
-     * @var string Password we are using for verification
-     */
-    public $password;
-    /**
-     * @var object Additional options of the verification
-     */
-    public $additionalOptions;
-    /**
-     * @var int Bulk Request Id of the verification
-     */
-    public $bulkRequestId;
-    /**
-     * @var int Priority of the verification request
-     */
-    public $priority;
-}
-/**
- * This is the output model coming from skyscraper services
- * Swagger Name: AvaTaxClient
- */
-class LoginVerificationOutputModel
-{
-    /**
-     * @var int The job Id returned from skyscraper
-     */
-    public $jobId;
-    /**
-     * @var string The operation status of the job
-     */
-    public $operationStatus;
-    /**
-     * @var string The message returned from the job
-     */
-    public $message;
-    /**
-     * @var boolean Indicates if the login was successful
-     */
-    public $loginSuccess;
 }
 /**
  * Marketplace Location Output model
@@ -11146,250 +13557,6 @@ class MarketplaceModel
      * @var string Marketplace Location
      */
     public $marketplace;
-}
-/**
- * Memory alert information
- * Swagger Name: AvaTaxClient
- */
-class MemoryAlert
-{
-    /**
-     * @var string Unique identifier for the alert
-     */
-    public $id;
-    /**
-     * @var string Title of the alert
-     */
-    public $title;
-    /**
-     * @var string Detailed description of the alert
-     */
-    public $description;
-    /**
-     * @var string Severity level of the alert (See MemoryAlertSeverity::* for a list of allowable values)
-     */
-    public $severity;
-    /**
-     * @var string Timestamp when the alert was generated
-     */
-    public $timestamp;
-    /**
-     * @var object Additional metrics associated with the alert
-     */
-    public $metrics;
-}
-/**
- * Memory optimization recommendation
- * Swagger Name: AvaTaxClient
- */
-class MemoryRecommendation
-{
-    /**
-     * @var string Unique identifier for the recommendation
-     */
-    public $id;
-    /**
-     * @var string Title of the recommendation
-     */
-    public $title;
-    /**
-     * @var string Detailed description of the recommendation
-     */
-    public $description;
-    /**
-     * @var string Impact of implementing the recommendation
-     */
-    public $impact;
-    /**
-     * @var string Implementation guidance for the recommendation
-     */
-    public $implementation;
-    /**
-     * @var string Priority level of the recommendation (See MemoryRecommendationPriority::* for a list of allowable values)
-     */
-    public $priority;
-    /**
-     * @var float Estimated memory savings in megabytes if recommendation is implemented
-     */
-    public $estimatedMemorySavingsMB;
-}
-/**
- * Memory usage statistics
- * Swagger Name: AvaTaxClient
- */
-class MemoryUsageStats
-{
-    /**
-     * @var int Total physical memory available on the system in bytes
-     */
-    public $totalPhysicalMemory;
-    /**
-     * @var float Total physical memory available on the system in GB
-     */
-    public $totalPhysicalMemoryGB;
-    /**
-     * @var int Available physical memory on the system in bytes
-     */
-    public $availablePhysicalMemory;
-    /**
-     * @var float Available physical memory on the system in GB
-     */
-    public $availablePhysicalMemoryGB;
-    /**
-     * @var int Used physical memory on the system in bytes
-     */
-    public $usedPhysicalMemory;
-    /**
-     * @var float Used physical memory on the system in GB
-     */
-    public $usedPhysicalMemoryGB;
-    /**
-     * @var float Percentage of physical memory currently in use
-     */
-    public $physicalMemoryUsagePercentage;
-    /**
-     * @var int Total virtual memory available to the process in bytes
-     */
-    public $totalVirtualMemory;
-    /**
-     * @var float Total virtual memory available to the process in GB
-     */
-    public $totalVirtualMemoryGB;
-    /**
-     * @var int Available virtual memory to the process in bytes
-     */
-    public $availableVirtualMemory;
-    /**
-     * @var float Available virtual memory to the process in GB
-     */
-    public $availableVirtualMemoryGB;
-    /**
-     * @var int Used virtual memory by the process in bytes
-     */
-    public $usedVirtualMemory;
-    /**
-     * @var float Used virtual memory by the process in GB
-     */
-    public $usedVirtualMemoryGB;
-    /**
-     * @var float Percentage of virtual memory currently in use
-     */
-    public $virtualMemoryUsagePercentage;
-    /**
-     * @var int Total size of the managed heap in bytes
-     */
-    public $managedHeapSize;
-    /**
-     * @var float Total size of the managed heap in GB
-     */
-    public $managedHeapSizeGB;
-    /**
-     * @var int Used portion of the managed heap in bytes
-     */
-    public $managedHeapUsed;
-    /**
-     * @var float Used portion of the managed heap in GB
-     */
-    public $managedHeapUsedGB;
-    /**
-     * @var int Free portion of the managed heap in bytes
-     */
-    public $managedHeapFree;
-    /**
-     * @var float Free portion of the managed heap in GB
-     */
-    public $managedHeapFreeGB;
-    /**
-     * @var float Percentage of managed heap currently in use
-     */
-    public $managedHeapUsagePercentage;
-    /**
-     * @var int Current working set size of the process in bytes
-     */
-    public $workingSetSize;
-    /**
-     * @var float Current working set size of the process in GB
-     */
-    public $workingSetSizeGB;
-    /**
-     * @var int Private memory size of the process in bytes
-     */
-    public $privateMemorySize;
-    /**
-     * @var float Private memory size of the process in GB
-     */
-    public $privateMemorySizeGB;
-    /**
-     * @var int Peak working set size of the process in bytes
-     */
-    public $peakWorkingSetSize;
-    /**
-     * @var float Peak working set size of the process in GB
-     */
-    public $peakWorkingSetSizeGB;
-    /**
-     * @var int Peak virtual memory size of the process in bytes
-     */
-    public $peakVirtualMemorySize;
-    /**
-     * @var float Peak virtual memory size of the process in GB
-     */
-    public $peakVirtualMemorySizeGB;
-    /**
-     * @var int Number of Gen0 garbage collections performed
-     */
-    public $garbageCollectionGen0Count;
-    /**
-     * @var int Number of Gen1 garbage collections performed
-     */
-    public $garbageCollectionGen1Count;
-    /**
-     * @var int Number of Gen2 garbage collections performed
-     */
-    public $garbageCollectionGen2Count;
-    /**
-     * @var string Timestamp when the memory statistics were collected
-     */
-    public $timestamp;
-    /**
-     * @var string Name of the machine where the process is running
-     */
-    public $machineName;
-    /**
-     * @var string Name of the process
-     */
-    public $processName;
-    /**
-     * @var int Process ID
-     */
-    public $processId;
-}
-/**
- * Memory usage trend data
- * Swagger Name: AvaTaxClient
- */
-class MemoryUsageTrend
-{
-    /**
-     * @var MemoryUsageStats[] List of memory usage data points over time
-     */
-    public $dataPoints;
-    /**
-     * @var string Duration of the trend analysis period
-     */
-    public $duration;
-    /**
-     * @var float Average memory usage percentage over the trend period
-     */
-    public $averageMemoryUsage;
-    /**
-     * @var float Peak memory usage percentage during the trend period
-     */
-    public $peakMemoryUsage;
-    /**
-     * @var float Lowest memory usage percentage during the trend period
-     */
-    public $lowMemoryUsage;
 }
 /**
  * A company and account
@@ -11815,6 +13982,32 @@ class MultiTaxFilingReturnModel
     public $attachments;
 }
 /**
+ * Request model for natural language search
+ * Swagger Name: AvaTaxClient
+ */
+class NaturalLanguageSearchRequestModel
+{
+    /**
+     * @var string Natural language query to search for items
+     */
+    public $query;
+}
+/**
+ * Response model for natural language search
+ * Swagger Name: AvaTaxClient
+ */
+class NaturalLanguageSearchResponseModel
+{
+    /**
+     * @var string Intent of the search query (e.g., "GET" for read operations, "WRITE" for write operations)
+     */
+    public $intent;
+    /**
+     * @var object Structured filters extracted from the natural language query
+     */
+    public $filters;
+}
+/**
  * Represents information about a newly created account
  * Swagger Name: AvaTaxClient
  */
@@ -11952,6 +14145,10 @@ class NewAccountRequestModel
      * @var string Type of the account to be created. Regular, Firm or FirmClient (See AccountTypeId::* for a list of allowable values)
      */
     public $accountType;
+    /**
+     * @var boolean Set this to true if this is a test account
+     */
+    public $isTest;
     /**
      * @var string United States Taxpayer ID number, usually your Employer Identification Number if you are a business or your  Social Security Number if you are an individual.  This value is required if the address provided is inside the US and if you subscribed to the Avalara Managed Returns or SST Certified Service Provider service. Otherwise it is optional.
      */
@@ -12217,7 +14414,7 @@ class NexusModel
      */
     public $stateAssignedNo;
     /**
-     * @var string The type of nexus that this company is declaring.     If you are voluntarily declaring nexus in a jurisdiction, you should select `SalesOrSellersUseTax` for your  nexus type option. This option allows you to calculate tax correctly whether you are selling in-state or  shipping from an out-of-state location.     If you are legally obligated to declare nexus due to physical presence or other sufficient nexus, you  should select `SalesTax`. This indicates that, as a legal requirement, your company must always collect  and remit full sales tax in this jurisdiction.     If you are participating in the Streamlined Sales Tax program, your SST administrator will select nexus  settings for you in all SST jurisdictions. Do not select any SST options by yourself.     This field is user-selectable and should be provided when creating or updating a nexus object. (See NexusTypeId::* for a list of allowable values)
+     * @var string The type of nexus that this company is declaring.     If you are voluntarily declaring nexus in a jurisdiction, you should select `SalesOrSellersUseTax` for your  nexus type option. This option allows you to calculate tax correctly whether you are selling in-state or  shipping from an out-of-state location.     If you are legally obligated to declare nexus due to physical presence or other sufficient nexus, you  should select `SalesTax`. This indicates that, as a legal requirement, your company must always collect  and remit full sales tax in this jurisdiction.     If the state has designated your company as a Sellers Use Tax collector, select `SellersUseTax`. This  forces Use Tax collection (taxSubTypeId=U) on all transactions in that jurisdiction regardless of whether  the sale is intrastate or interstate.     If you are participating in the Streamlined Sales Tax program, your SST administrator will select nexus  settings for you in all SST jurisdictions. Do not select any SST options by yourself.     This field is user-selectable and should be provided when creating or updating a nexus object. (See NexusTypeId::* for a list of allowable values)
      */
     public $nexusTypeId;
     /**
@@ -13257,6 +15454,47 @@ class OriginalApiRequestResponseModel
     public $response;
 }
 /**
+ * Metadata for a parameter (attribute) a UnitOfBasis uses for tax calculation, sourced from the
+ * parameter dictionary. Provided for every attribute present in the dictionary, including
+ * engine-derived ("Calculated") attributes such as Qty.
+ * Swagger Name: AvaTaxClient
+ */
+class ParameterMetadataModel
+{
+    /**
+     * @var string The parameter name, matching an entry in the owning UnitOfBasis attributesUsed list.
+     */
+    public $name;
+    /**
+     * @var string The expected data type of the parameter value (e.g. NumericMeasured, Boolean, Enumeration).
+     */
+    public $dataType;
+    /**
+     * @var string A human-readable label for the parameter.
+     */
+    public $label;
+    /**
+     * @var string Descriptive help text for the parameter.
+     */
+    public $helpText;
+    /**
+     * @var string The attribute type (e.g. Product, Company, Transaction, Nexus).
+     */
+    public $attributeType;
+    /**
+     * @var string The measurement type code for the parameter (e.g. Quantity), when applicable.
+     */
+    public $measurementType;
+    /**
+     * @var boolean Whether the parameter is currently active.
+     */
+    public $isActive;
+    /**
+     * @var boolean Whether the parameter is needed for calculation.
+     */
+    public $isNeededForCalculation;
+}
+/**
  * An extra property that can change the behavior of tax transactions.
  * Swagger Name: AvaTaxClient
  */
@@ -13405,6 +15643,26 @@ class ParameterUsageModel
      * @var string The unit of measurement type of the parameter
      */
     public $measurementType;
+    /**
+     * @var string The jurisdiction type for the parameter usage item (e.g. Country, State, City), populated only when  the request includes $include=jurisdictionDetail. Sourced live from ParameterUsageMapLocalJuris  (AVT-103797) - it is not cached and is therefore intentionally NOT filterable/sortable.
+     */
+    public $jurisdictionTypeId;
+    /**
+     * @var string The jurisdiction code for the parameter usage item, populated only when the request includes  $include=jurisdictionDetail. Sourced live from ParameterUsageMapLocalJuris (AVT-103797) - it is not  cached and is therefore intentionally NOT filterable/sortable.
+     */
+    public $jurisdictionCode;
+    /**
+     * @var string The jurisdiction name for the parameter usage item (e.g. "Oakland"), populated only when  the request includes $include=jurisdictionDetail. Sourced live from  ParameterUsageMapLocalJuris (AVT-103797) - it is not cached and is therefore intentionally  NOT filterable/sortable.
+     */
+    public $jurisdictionName;
+    /**
+     * @var string The unit of basis for the parameter usage item, populated only when the request includes  $include=jurisdictionDetail. Sourced live from ParameterUsageMapLocalJuris (AVT-103797) - it is not  cached and is therefore intentionally NOT filterable/sortable.
+     */
+    public $unitOfBasis;
+    /**
+     * @var string The tax sub type for the parameter usage item, populated only when the request includes  $include=jurisdictionDetail. Sourced live from ParameterUsageMapLocalJuris (AVT-103797) - it is not  cached and is therefore intentionally NOT filterable/sortable.
+     */
+    public $taxSubTypeId;
 }
 /**
  * Password Change Model
@@ -13765,6 +16023,53 @@ class QueryRequestModel
     public $sortBy;
 }
 /**
+ * Represents a single tax rate item
+ * Swagger Name: AvaTaxClient
+ */
+class RateItemModel
+{
+    /**
+     * @var float The tax rate as a decimal (e.g., 0.20 for 20%)
+     */
+    public $rate;
+    /**
+     * @var string The display name formatted as "<rate> (<taxName>)" (e.g., "20.0% (VAT/GST)")
+     */
+    public $displayName;
+    /**
+     * @var string The tax name (e.g., "VAT/GST")
+     */
+    public $taxName;
+    /**
+     * @var string The jurisdiction code
+     */
+    public $jurisCode;
+    /**
+     * @var string The jurisdiction name
+     */
+    public $jurisName;
+    /**
+     * @var string The jurisdiction type ID
+     */
+    public $jurisdictionTypeId;
+    /**
+     * @var string The country code
+     */
+    public $country;
+    /**
+     * @var string The rate type ID
+     */
+    public $rateTypeId;
+    /**
+     * @var string The tax type group ID
+     */
+    public $taxTypeGroupId;
+    /**
+     * @var string The tax sub type ID
+     */
+    public $taxSubType;
+}
+/**
  * Indicates one element of a sales tax rate.
  * Swagger Name: AvaTaxClient
  */
@@ -13971,6 +16276,179 @@ class RemoveTransactionLineModel
     public $renumber;
 }
 /**
+ * Represents a filter within audit log report input parameters.
+ * Swagger Name: AvaTaxClient
+ */
+class ReportAuditLogFilterInputModel
+{
+    /**
+     * @var string The name of the filter (column name).
+     */
+    public $name;
+    /**
+     * @var string[] The values for this filter.
+     */
+    public $values;
+}
+/**
+ * Represents a filter within audit log report parameters.
+ * Swagger Name: AvaTaxClient
+ */
+class ReportAuditLogFilterModel
+{
+    /**
+     * @var string The name of the filter (column name).
+     */
+    public $name;
+    /**
+     * @var string[] The values for this filter.
+     */
+    public $values;
+}
+/**
+ * An input model for requesting an export of audit logs
+ * Swagger Name: AvaTaxClient
+ */
+class ReportAuditLogModel
+{
+    /**
+     * @var string The type of the report (e.g., "audit").
+     */
+    public $reportType;
+    /**
+     * @var ReportAuditLogReportInputModel[] The list of reports for this audit log report.
+     */
+    public $reports;
+    /**
+     * @var string The start date for the audit log report.
+     */
+    public $startDate;
+    /**
+     * @var string The end date for the audit log report.
+     */
+    public $endDate;
+    /**
+     * @var string The compression type for the report output (e.g., "NONE", "GZIP"). (See Compression::* for a list of allowable values)
+     */
+    public $compression;
+    /**
+     * @var string The source of the report (e.g., "AUDITLOGS").
+     */
+    public $reportSource;
+}
+/**
+ * The output model for audit log report parameter definitions.
+ * Swagger Name: AvaTaxClient
+ */
+class ReportAuditLogParametersModel
+{
+    /**
+     * @var string The type of the report (e.g., "audit").
+     */
+    public $reportType;
+    /**
+     * @var ReportAuditLogReportModel[] The list of reports for this audit log report.
+     */
+    public $reports;
+    /**
+     * @var string The start date for the audit log report.
+     */
+    public $startDate;
+    /**
+     * @var string The end date for the audit log report.
+     */
+    public $endDate;
+    /**
+     * @var string The compression type for the report output (e.g., "NONE", "GZIP"). (See Compression::* for a list of allowable values)
+     */
+    public $compression;
+}
+/**
+ * Represents a report within audit log report input parameters.
+ * Swagger Name: AvaTaxClient
+ */
+class ReportAuditLogReportInputModel
+{
+    /**
+     * @var string The report sub-type (e.g., "account").
+     */
+    public $reportSubType;
+    /**
+     * @var ReportAuditLogFilterInputModel[] The filters for this report.
+     */
+    public $filters;
+}
+/**
+ * Represents a report within audit log report parameters.
+ * Swagger Name: AvaTaxClient
+ */
+class ReportAuditLogReportModel
+{
+    /**
+     * @var string The report sub-type (e.g., "account").
+     */
+    public $reportSubType;
+    /**
+     * @var ReportAuditLogFilterModel[] The filters for this report.
+     */
+    public $filters;
+}
+/**
+ * A model for displaying audit log report task metadata
+ * Swagger Name: AvaTaxClient
+ */
+class ReportAuditLogResponseModel
+{
+    /**
+     * @var int The unique identifier of the report task
+     */
+    public $id;
+    /**
+     * @var int The account id associated with the report
+     */
+    public $accountId;
+    /**
+     * @var ReportAuditLogParametersModel 
+     */
+    public $parameters;
+    /**
+     * @var string The current status of the report building task
+     */
+    public $status;
+    /**
+     * @var int The size of the report file, if available
+     */
+    public $size;
+    /**
+     * @var string The format of the report file
+     */
+    public $format;
+    /**
+     * @var string The name of the report file, if available
+     */
+    public $file;
+    /**
+     * @var string The time when the report task was initiated
+     */
+    public $createdDate;
+    /**
+     * @var int The Id of the user who initiated this task
+     */
+    public $createdUserId;
+    /**
+     * @var string The userName of the user who initiated the report task
+     */
+    public $createdUser;
+    /**
+     * @var string The time when the report was finished building, if completed
+     */
+    public $completedDate;
+    /**
+     * @var string The source of the report
+     */
+    public $reportSource;
+}
+/**
  * Represents ReportCodeOption Model
  * Swagger Name: AvaTaxClient
  */
@@ -14087,11 +16565,11 @@ class ReportParametersModel
      */
     public $currencyCode;
     /**
-     * @var int Number of partitions to split the report into.
+     * @var int DEPRECATED - Date: 02/18/2026, Version: 26.3.0, Message: This field is deprecated. Please do not use it. This will be removed from the model on 08/18/2027.  Number of partitions to split the report into.
      */
     public $numberOfPartitions;
     /**
-     * @var int The zero-based partition number to retrieve in this export request.
+     * @var int DEPRECATED - Date: 02/18/2026, Version: 26.3.0, Message: This field is deprecated. Please do not use it. This will be removed from the model on 08/18/2027.  The zero-based partition number to retrieve in this export request.
      */
     public $partition;
     /**
@@ -14103,7 +16581,7 @@ class ReportParametersModel
      */
     public $merchantSellerId;
     /**
-     * @var string The Document status filter used for report  For documentStatus, accepted values are: Temporary, Saved, Posted, Committed, Cancelled, Adjusted, Queued, PendingApproval
+     * @var string The Document status filter used for report  For documentStatus, accepted values are: Temporary, Saved, Posted, Committed, Cancelled, Adjusted, Queued, PendingApproval, Uncommitted, All
      */
     public $documentStatus;
     /**
@@ -14146,6 +16624,54 @@ class ReportParametersModel
      * @var boolean If true, include multi tax line details in the generated report.  If false, include document or document line in the generated report based on includeDocumentLineDetails.  Defaults to false if not specified.
      */
     public $includeMultiTaxLineDetails;
+    /**
+     * @var boolean If true, shows all transactions that are in the incorrect currency.  If false, hides all transactions that are in the incorrect currency.  Defaults to false if not specified.
+     */
+    public $incorrectCurrencyOnly;
+    /**
+     * @var boolean If true, shows all additional transaction attributes.  If false, hides all additional transaction attributes.  Defaults to false if not specified.
+     */
+    public $includeAdditionalAttributes;
+    /**
+     * @var boolean If true, shows all user defined fields.  If false, hides all user defined fields.  Defaults to false if not specified.
+     */
+    public $includeUserDefinedFields;
+    /**
+     * @var boolean If true, shows document level user defined fields.  If false, hides document level user defined fields.  Only honored for DocumentLineDetailAllTaxes and DocumentLineDetail reports.  Defaults to false if not specified.
+     */
+    public $isDocUdfFlag;
+    /**
+     * @var boolean If true, shows document line level user defined fields.  If false, hides document line level user defined fields.  Only honored for DocumentLineDetailAllTaxes and DocumentLineDetail reports.  Defaults to false if not specified.
+     */
+    public $isDLUdfFlag;
+    /**
+     * @var boolean If true, shows line level tax breakdown.  If false, hides line level tax breakdown.  Only honored for DocumentLineDetailAllTaxes and DocumentLineDetail reports.  Defaults to false if not specified.
+     */
+    public $isLineLevelTaxbreakdown;
+    /**
+     * @var string Sets the ImportId for Accounts Payable reports.  Defaults to an empty string if not specified.
+     */
+    public $importId;
+    /**
+     * @var boolean If true, filter using the user-defined field at the document line level.  If false, filter using the user-defined field at the document level.  Defaults to true if not specified.
+     */
+    public $filterAtLineLevel;
+    /**
+     * @var object Sets a user-defined field filter as a name/value pair.  Only one name/value pair is allowed.  Returns null if both name and value are not set.
+     */
+    public $udfFilter;
+    /**
+     * @var string[] The names of the jurisdictions for which document lines are fetched.  Defaults to null if not specified.
+     */
+    public $jurisdictionNames;
+    /**
+     * @var boolean If true, include Point of Order Acceptance (POA) and Point of Order Origin (POO) in the generated report.  If false, exclude POA and POO from the generated report.  Defaults to false if not specified.
+     */
+    public $includePOAandPOO;
+    /**
+     * @var int[] List of company IDs included in the report.
+     */
+    public $companyIds;
 }
 /**
  * Represents a license key reset request.
@@ -14368,6 +16894,14 @@ class SettingModel
      */
     public $value;
     /**
+     * @var string The date when this record was created.
+     */
+    public $createdDate;
+    /**
+     * @var int The User ID of the user who created this record.
+     */
+    public $createdUserId;
+    /**
      * @var string The value when the entry was last modified.
      */
     public $modifiedDate;
@@ -14397,45 +16931,6 @@ class SettleTransactionModel
      * @var CommitTransactionModel 
      */
     public $commit;
-}
-/**
- * Represents a list of statuses of returns available in skyscraper
- * Swagger Name: AvaTaxClient
- */
-class SkyscraperStatusModel
-{
-    /**
-     * @var string The specific name of the returns available in skyscraper
-     */
-    public $name;
-    /**
-     * @var string[] The tax form codes available to file through skyscrper
-     */
-    public $taxFormCodes;
-    /**
-     * @var string The country of the returns
-     */
-    public $country;
-    /**
-     * @var string The Scraper type (See ScraperType::* for a list of allowable values)
-     */
-    public $scraperType;
-    /**
-     * @var boolean Indicates if the return is currently available
-     */
-    public $isAvailable;
-    /**
-     * @var string The expected response time of the call
-     */
-    public $expectedResponseTime;
-    /**
-     * @var string Message on the returns
-     */
-    public $message;
-    /**
-     * @var requiredFilingCalendarDataFieldModel[] A list of required fields to file
-     */
-    public $requiredFilingCalendarDataFields;
 }
 /**
  * Defines a state, region, or province as known to Avalara's certificate management system.
@@ -14525,6 +17020,10 @@ class SubscriptionTypeModel
      * @var string The friendly name of the service this subscription type represents.
      */
     public $description;
+    /**
+     * @var string Identifies the system this ServiceType belongs to - Avatax, ECM, Avatax-Returns etc,
+     */
+    public $system;
     /**
      * @var int TaxTypeGroupIdSK to be associated with ServiceType
      */
@@ -14648,6 +17147,86 @@ class TaxAuthorityTypeModel
     public $taxAuthorityGroup;
 }
 /**
+ * Represents an Avalara-supported system tax code as returned by the ListTaxCodes definitions API.
+ * Extends Avalara.AvaTax.AccountServices.Models.v2.TaxCodeModel with fields that are exposed only on `GET /api/definitions/taxcodes`.
+ * Swagger Name: AvaTaxClient
+ */
+class TaxCodeDefinitionModel
+{
+    /**
+     * @var int The unique ID number of this tax code.
+     */
+    public $id;
+    /**
+     * @var int The unique ID number of the company that owns this tax code.
+     */
+    public $companyId;
+    /**
+     * @var string A code string that identifies this tax code.
+     */
+    public $taxCode;
+    /**
+     * @var string The type of this tax code.
+     */
+    public $taxCodeTypeId;
+    /**
+     * @var string A friendly description of this tax code.
+     */
+    public $description;
+    /**
+     * @var string If this tax code is a subset of a different tax code, this identifies the parent code.
+     */
+    public $parentTaxCode;
+    /**
+     * @var boolean True if this tax code type refers to a physical object. Read only field.
+     */
+    public $isPhysical;
+    /**
+     * @var int The Avalara Goods and Service Code represented by this tax code.
+     */
+    public $goodsServiceCode;
+    /**
+     * @var string The Avalara Entity Use Code represented by this tax code.
+     */
+    public $entityUseCode;
+    /**
+     * @var boolean True if this tax code is active and can be used in transactions.
+     */
+    public $isActive;
+    /**
+     * @var boolean True if this tax code has been certified by the Streamlined Sales Tax governing board.  By default, you should leave this value empty.
+     */
+    public $isSSTCertified;
+    /**
+     * @var string The date when this record was created.
+     */
+    public $createdDate;
+    /**
+     * @var int The User ID of the user who created this record.
+     */
+    public $createdUserId;
+    /**
+     * @var string The date/time when this record was last modified.
+     */
+    public $modifiedDate;
+    /**
+     * @var int The user ID of the user who last modified this record.
+     */
+    public $modifiedUserId;
+    /**
+     * @var string The vertical market / category this tax code belongs to, for example "Medical care".  Null when the tax code is not classified in Content Studio.
+     */
+    public $category;
+    /**
+     * @var string The sub-category within Avalara.AvaTax.AccountServices.Models.v2.TaxCodeDefinitionModel.category, for example "Diabetic medical supplies".  Null when the tax code is not classified in Content Studio.
+     */
+    public $subCategory;
+    /**
+     * @var boolean True if this tax code has associated parameters, so a caller knows a follow-up ListParameterUsage  call is worthwhile. Read only field.
+     */
+    public $hasParameters;
+}
+/**
  * Represents a tax code that can be applied to items on a transaction.
  * A tax code can have specific rules for specific jurisdictions that change the tax calculation behavior.
  * Swagger Name: AvaTaxClient
@@ -14729,6 +17308,18 @@ class TaxCodeRecommendationOutputModel
      * @var string Recommended TaxCode Level
      */
     public $level;
+    /**
+     * @var string The overall data quality label for the item (for example: "GOOD", "FAIR").
+     */
+    public $dqLabel;
+    /**
+     * @var DataQualityIssueModel[] The list of data quality issues detected for the item.
+     */
+    public $dqIssues;
+    /**
+     * @var string The timestamp when this recommendation was generated.
+     */
+    public $modifiedDate;
 }
 /**
  * Output model for item tax code recommendation status
@@ -15420,6 +18011,80 @@ class TaxTypeModel
     public $description;
 }
 /**
+ * Represents the output model for tax code batches creation.
+ * Swagger Name: AvaTaxClient
+ */
+class TaxcodeBatchOutputModel
+{
+    /**
+     * @var int The unique ID of the company.
+     */
+    public $companyId;
+    /**
+     * @var int The batch identifier.
+     */
+    public $batchId;
+}
+/**
+ * Economic nexus threshold status for a single US region.
+ * Swagger Name: AvaTaxClient
+ */
+class ThresholdStateSummaryModel
+{
+    /**
+     * @var string The unique identifier of this threshold status.
+     */
+    public $id;
+    /**
+     * @var string Two-letter US region postal code (e.g. CA, TX, WA).
+     */
+    public $region;
+    /**
+     * @var string Full display name of the region.
+     */
+    public $regionName;
+    /**
+     * @var string Whether the economic nexus threshold has been met for this region. Typical values: 'met', 'notmet'.
+     */
+    public $status;
+    /**
+     * @var string Label describing the measurement window used to evaluate the threshold (e.g. 'Prior calendar year').
+     */
+    public $thresholdTimeframe;
+    /**
+     * @var string The start of the measurement window.
+     */
+    public $thresholdStartDate;
+    /**
+     * @var string The end of the measurement window.
+     */
+    public $thresholdEndDate;
+    /**
+     * @var string The measure the threshold is evaluated against. Typical values: 'Sales', 'Transactions'.
+     */
+    public $triggerType;
+    /**
+     * @var int The configured transaction count threshold for this region, if applicable.
+     */
+    public $transactionThreshold;
+    /**
+     * @var float The configured sales amount threshold for this region, if applicable.
+     */
+    public $salesThreshold;
+    /**
+     * @var float The company's total sales amount within the measurement window.
+     */
+    public $totalSalesAmount;
+    /**
+     * @var int The company's total transaction count within the measurement window.
+     */
+    public $totalTransactions;
+    /**
+     * @var string The UTC date and time when this threshold status was last modified.
+     */
+    public $sourceLastUpdatedAt;
+}
+/**
  * An address used within this transaction.
  * Swagger Name: AvaTaxClient
  */
@@ -15653,6 +18318,10 @@ class TransactionLineDetailModel
      */
     public $taxAuthorityTypeId;
     /**
+     * @var int The unique ID of the tax authority to which this tax will be remitted.
+     */
+    public $taxAuthorityId;
+    /**
      * @var int The unique ID number of the tax region.
      */
     public $taxRegionId;
@@ -15725,6 +18394,10 @@ class TransactionLineDetailModel
      */
     public $chargedTo;
     /**
+     * @var string CollectedBy identifies the party that collects the tax from the consumer (See CollectedBy::* for a list of allowable values)
+     */
+    public $collectedBy;
+    /**
      * @var string ID of the AvaTax user creating the transaction. This field will be calculated by AvaTax based on the Company settings and the transaction details.
      */
     public $avtUserBIN;
@@ -15744,6 +18417,33 @@ class TransactionLineDetailModel
      * @var string Indicates the VAT code for this detail.
      */
     public $vatCode;
+    /**
+     * @var TransactionLineDetailUserDefinedFieldModel[] Custom user-defined fields assigned to this tax detail.
+     */
+    public $userDefinedFields;
+    /**
+     * @var object[] Contains granular duty details as a list of key-value pairs.  This field provides additional detailed information about duty calculations  specific to TCS (Tax Calculation Service) operations.
+     */
+    public $granularDutyDetails;
+}
+/**
+ * A user-defined field value assigned to a tax detail.
+ * Swagger Name: AvaTaxClient
+ */
+class TransactionLineDetailUserDefinedFieldModel
+{
+    /**
+     * @var string The name of the user defined field.
+     */
+    public $name;
+    /**
+     * @var string The value of the user defined field.
+     */
+    public $value;
+    /**
+     * @var string The customer-friendly name of the user defined field.
+     */
+    public $friendlyName;
 }
 /**
  * Represents information about location types stored in a line
@@ -16010,6 +18710,10 @@ class TransactionLineModel
      * @var float The amount of input VAT/GST that is not recoverable.
      */
     public $nonRecoverableAmount;
+    /**
+     * @var CustomClearanceFeeModel[] Custom clearance fees from Global Compliance landed-cost quoting for this line: the line-level LandedCostFee cost lines,  with any attributeExpression resolved.
+     */
+    public $customClearanceFees;
 }
 /**
  * Represents a transaction parameter.
@@ -16129,6 +18833,10 @@ class TransactionModel
      * @var string The three-character ISO 4217 currency code representing the ‘reporting currency’ (the currency the transaction’s tax liability needs to be reported in).   You can leave this blank if the invoice currency provided in the `currencyCode` field is also the reporting currency.
      */
     public $exchangeRateCurrencyCode;
+    /**
+     * @var string The name of the exchange rate provider that supplied the rate used to convert this transaction’s tax values into the  reporting currency (`exchangeRateCurrencyCode`) — for example `ECB` (European Central Bank), `BOC` (Bank of Canada), or `OpenExchange` (Open Exchange Rates).  This is populated when AvaTax sourced the exchange rate from its internal Exchange Rate Service; it is blank when the caller supplied the `exchangeRate`.
+     */
+    public $exchangeRateProvider;
     /**
      * @var string DEPRECATED - Date: 10/16/2017, Version: 17.11, Message: Please use entityUseCode instead.  The customer usage type for this transaction. Customer usage types often affect exemption or taxability rules.
      */
@@ -16330,7 +19038,7 @@ class TransactionModel
      */
     public $deliveryTerms;
     /**
-     * @var string Users can set tolerance or threshold limits on transactions and inform users of appropriate actions to take  if a transaction falls outside of these values.   An Accounts Payable (AP) status code indicates the action that needs to be taken when the tolerance/threshold   falls above or below the tolerance/threshold limits.     Available AP status codes are:  1. NoAccrualMatch  2. NoAccrualUndercharge  3. NoAccrualOvercharge  4. NoAccrualAmountThresholdNotMet  5. NoAccrualTrustedVendor  6. NoAccrualExemptedCostCenter  7. NoAccrualExemptedItem  8. NoAccrualExemptedVendor  9. NoAccrualRejectMatch  10. NoAccrualRejectUndercharge  11. NoAccrualShortPayAvalaraCalculated  12. NoAccrualRejectOvercharge  13. NoAccrualExemptedGLAccount  14. AccruedUndercharge  15. AccruedVendor  16. AccruedShortPayItemsMatch  17. AccruedShortPayItemsUndercharge  18. AccruedShortPayItemsOvercharge  19. NeedReviewUndercharge  20. NeedReviewVendor  21. NeedReviewMatch  22. NeedReviewOvercharge  23. PendingAccrualVendor  24. PendingAccrualUndercharge  25. PendingShortPayItemsUndercharge  26. PendingShortPayItemsMatch  27. PendingShortPayItemsOvercharge (See APStatus::* for a list of allowable values)
+     * @var string Users can set tolerance or threshold limits on transactions and inform users of appropriate actions to take  if a transaction falls outside of these values.   An Accounts Payable (AP) status code indicates the action that needs to be taken when the tolerance/threshold   falls above or below the tolerance/threshold limits.     Available AP status codes are:  1. NoAccrualMatch  2. NoAccrualUndercharge  3. NoAccrualOvercharge  4. NoAccrualAmountThresholdNotMet  5. NoAccrualTrustedVendor  6. NoAccrualExemptedCostCenter  7. NoAccrualExemptedItem  8. NoAccrualExemptedVendor  9. NoAccrualRejectMatch  10. NoAccrualRejectUndercharge  11. NoAccrualShortPayAvalaraCalculated  12. NoAccrualRejectOvercharge  13. NoAccrualExemptedGLAccount  14. AccruedUndercharge  15. AccruedVendor  16. AccruedShortPayItemsMatch  17. AccruedShortPayItemsUndercharge  18. AccruedShortPayItemsOvercharge  19. NeedReviewUndercharge  20. NeedReviewVendor  21. NeedReviewMatch  22. NeedReviewOvercharge  23. PendingAccrualVendor  24. PendingAccrualUndercharge  25. PendingShortPayItemsUndercharge  26. PendingShortPayItemsMatch  27. PendingShortPayItemsOvercharge  28. AccruedDPPAppliedMatch  29. AccruedDPPAppliedUndercharge  30. AccruedDPPAppliedOvercharge (See APStatus::* for a list of allowable values)
      */
     public $apStatusCode;
     /**
@@ -16345,6 +19053,10 @@ class TransactionModel
      * @var float The transaction-level variance (the difference between Vendor Charged Tax and AvaTax Calculated Tax) that has been calculated for this AP transaction.
      */
     public $varianceAmount;
+    /**
+     * @var CustomClearanceFeeModel[] Custom clearance fees from Global Compliance landed-cost quoting: the document-level LandedCostFee cost lines,  with any attributeExpression resolved.
+     */
+    public $customClearanceFees;
 }
 /**
  * Represents a transaction parameter.
@@ -16552,9 +19264,25 @@ class UnitOfBasisModel
      */
     public $unitOfBasis;
     /**
+     * @var int UnitOfBasis measurement type ID
+     */
+    public $measurementTypeId;
+    /**
+     * @var string UnitOfBasis measurement type code
+     */
+    public $measurementTypeCode;
+    /**
+     * @var string[] UnitOfBasis attributes used
+     */
+    public $attributesUsed;
+    /**
      * @var boolean A boolean value based on the current definition of a Fee in AvaTax
      */
     public $isFee;
+    /**
+     * @var ParameterMetadataModel[] Metadata for the parameters (attributes) this unit of basis uses for tax calculation. Each  entry describes an attribute listed in Avalara.AvaTax.AccountServices.Models.v2.UnitOfBasisModel.attributesUsed that is present in the  parameter dictionary, including engine-derived attributes such as Qty.
+     */
+    public $parameterMetadata;
 }
 /**
  * The "Unit of Measurement" model captures information about a type of measurement. Types of measurement refer to
@@ -16600,6 +19328,17 @@ class UomModel
      * @var boolean True if this measurement is an International System of Units (abbreviated SI) defined standard.
      */
     public $isSiUom;
+}
+/**
+ * Model used to change the account type of an existing account.
+ * Swagger Name: AvaTaxClient
+ */
+class UpdateAccountTypeModel
+{
+    /**
+     * @var string The new account type to assign to this account. (See AccountTypeId::* for a list of allowable values)
+     */
+    public $accountTypeId;
 }
 /**
  * Expire a location without restriction then update with new remittance and dates.
@@ -16750,6 +19489,10 @@ class ValidatedAddressInfo
      * @var string Address type code. One of:  * Firm or company address  * General Delivery address  * High-rise or business complex  * PO Box address  * Rural route address  * Street or residential address
      */
     public $addressType;
+    /**
+     * @var string Residential/Business Delivery Indicator. One of:  * Business  * Residential  * Unknown
+     */
+    public $deliveryIndicator;
     /**
      * @var string First line of the street address
      */
@@ -17033,6 +19776,417 @@ class VarianceUnit
     public $currency;
 }
 /**
+ * Represents additional information for vendor
+ * Swagger Name: AvaTaxClient
+ */
+class VendorAdditionalInfoModel
+{
+    /**
+     * @var int The unique ID number of this vendor additional info record.
+     */
+    public $id;
+    /**
+     * @var int The ID of the vendor (customer) this additional information is associated with.
+     */
+    public $vendorId;
+    /**
+     * @var int The identifier for the cost center associated with this vendor.
+     */
+    public $costCenterId;
+    /**
+     * @var string The cost center code associated with this vendor.
+     */
+    public $costCenterCode;
+    /**
+     * @var int The identifier for the item code associated with this vendor.
+     */
+    public $itemCodeId;
+    /**
+     * @var string The item code associated with this vendor.
+     */
+    public $itemCode;
+    /**
+     * @var string The default tax exemption for this vendor.
+     */
+    public $defaultTaxExemption;
+    /**
+     * @var int The ID of the ship-from location for this vendor.
+     */
+    public $shipFromLocationId;
+    /**
+     * @var string The code identifying the ship-from location for this vendor.
+     */
+    public $shipFromLocationCode;
+    /**
+     * @var string Street address line of the ship-from location for this vendor.
+     */
+    public $shipFromAddressLine;
+    /**
+     * @var string City component of the ship-from address for this vendor.
+     */
+    public $shipFromAddressCity;
+    /**
+     * @var string State or region component of the ship-from address for this vendor.
+     */
+    public $shipFromAddressState;
+    /**
+     * @var string Postal code / zip code component of the ship-from address for this vendor.
+     */
+    public $shipFromAddressZip;
+    /**
+     * @var string Country component of the ship-from address for this vendor.
+     */
+    public $shipFromAddressCountry;
+    /**
+     * @var int The unique ID of the ship-to location for this vendor.
+     */
+    public $shipToLocationId;
+    /**
+     * @var string The code identifying the ship-to location for this vendor.
+     */
+    public $shipToLocationCode;
+    /**
+     * @var string Street address line of the ship-to location for this vendor.
+     */
+    public $shipToAddressLine;
+    /**
+     * @var string City component of the ship-to address for this vendor.
+     */
+    public $shipToAddressCity;
+    /**
+     * @var string State or region component of the ship-to address for this vendor.
+     */
+    public $shipToAddressState;
+    /**
+     * @var string Postal code / zip code component of the ship-to address for this vendor.
+     */
+    public $shipToAddressZip;
+    /**
+     * @var string Country component of the ship-to address for this vendor.
+     */
+    public $shipToAddressCountry;
+    /**
+     * @var boolean This value is `true` if this vendor is marked as a trusted vendor.
+     */
+    public $isTrustedVendor;
+    /**
+     * @var boolean This value is `true` if accrual accounting is enabled for this vendor.
+     */
+    public $isAccrual;
+    /**
+     * @var boolean This value is `true` if tax liability is on the vendor rather than the purchaser.
+     */
+    public $isTaxOnVendor;
+}
+/**
+ * Represents a certificate document for vendors.
+ * This model inherits all properties from CertificateModel and adds vendor-specific functionality.
+ * Swagger Name: AvaTaxClient
+ */
+class VendorCertificateModel
+{
+    /**
+     * @var int The unique ID number of the document type for this vendor certificate.
+     */
+    public $documentTypeId;
+    /**
+     * @var string The name of the document type for this vendor certificate.
+     */
+    public $documentTypeName;
+    /**
+     * @var string The description of the document type for this vendor certificate.
+     */
+    public $documentTypeDescription;
+    /**
+     * @var boolean Indicates whether this document type is for outgoing documents.
+     */
+    public $documentTypeOutgoing;
+    /**
+     * @var int The unique ID number of this certificate.
+     */
+    public $id;
+    /**
+     * @var int The unique ID number of the AvaTax company that recorded this certificate.
+     */
+    public $companyId;
+    /**
+     * @var string The date when this certificate was signed.
+     */
+    public $signedDate;
+    /**
+     * @var string Expiration date when this certificate will no longer be valid.
+     */
+    public $expirationDate;
+    /**
+     * @var string File name for the image of this certificate.     When creating a certificate, if you do not upload a PDF or JPG image, you must specify the filename  of the certificate as it is tracked in your repository.     To create a certificate, you must provide one of the following fields: either a `filename`, a `pdf` file,  or an array of JPG `pages`. The API will return an error if you omit these fields or if you attempt to  put values in more than one of them.
+     */
+    public $filename;
+    /**
+     * @var boolean This value is true if there exists scanned PDF copy of this certificate or the PDF version of the form that the customer filled via the CertCapture wizard on S3 bucket.
+     */
+    public $documentExists;
+    /**
+     * @var boolean True if this certificate is marked as valid. A valid certificate can be considered for exemption purposes.  When a certificate is marked invalid, it will no longer be considered when calculating exemption for  a customer.
+     */
+    public $valid;
+    /**
+     * @var boolean This value is true if the certificate has gone through the certificate validation process.  For more information on the certificate validation process, please see the Avalara Help Center.
+     */
+    public $verified;
+    /**
+     * @var float If this certificate provides exemption from transactional taxes, what percentage of the transaction  is considered exempt?     For a fully exempt certificate, this percentage should be 100.
+     */
+    public $exemptPercentage;
+    /**
+     * @var boolean This value is true if this certificate is a single (or standalone) certificate. This value is set  during the audit stage of the certificate validation process.
+     */
+    public $isSingleCertificate;
+    /**
+     * @var string Indicates the tax number passed in for the certificate.
+     */
+    public $exemptionNumber;
+    /**
+     * @var ExemptionReasonModel 
+     */
+    public $validatedExemptionReason;
+    /**
+     * @var ExemptionReasonModel 
+     */
+    public $exemptionReason;
+    /**
+     * @var string The status of the certificate.  Possible values for status COMPLETE,PENDING,PENDING-FUTURE,PENDING-MULTI,PENDING-SINGLE,REVOKED
+     */
+    public $status;
+    /**
+     * @var string The status of the certificate as displayed on https://exemptions.avalara.com. The values in `CertificateEcmStatus` include all the possible status values. (See CertificateEcmStatus::* for a list of allowable values)
+     */
+    public $ecmStatus;
+    /**
+     * @var string The date/time when this record was created.
+     */
+    public $createdDate;
+    /**
+     * @var string The date/time when this record was last modified.
+     */
+    public $modifiedDate;
+    /**
+     * @var string The tax number type for the certificate. For example, `FEIN`, `Social Security Number`, or `Employer Identification Number`.
+     */
+    public $taxNumberType;
+    /**
+     * @var string Description of business for the certificate. For example, `Retail trade`, `Professional services`, or `Construction`.
+     */
+    public $businessNumberType;
+    /**
+     * @var int The number of pages contained within this certificate.
+     */
+    public $pageCount;
+    /**
+     * @var CustomerModel[] A list of customers to which this certificate applies. You can fetch this data by specifying  `$include=customers` when calling a certificate fetch API.
+     */
+    public $customers;
+    /**
+     * @var PoNumberModel[] A list of purchase order numbers that are valid for use with this certificate.     If this certificate is applicable for all purchase order numbers, this field will be empty.     You can fetch this data by specifying `$include=po_numbers` when calling a certificate fetch API.
+     */
+    public $poNumbers;
+    /**
+     * @var ExposureZoneModel 
+     */
+    public $exposureZone;
+    /**
+     * @var string The name of the exposure zone where this certificate is valid.  This is a computed property for filtering purposes.
+     */
+    public $exposureZoneName;
+    /**
+     * @var CertificateJurisdictionModel[] A list of jurisdictions associated with this certificate, indicating the tax authority  regions where the certificate applies. A certificate can have one or more jurisdictions.     You can fetch this data by specifying `$include=jurisdictions` when calling a certificate fetch API.     This collection itself is not filterable; use the sub-fields `jurisdictions.type_id`,  `jurisdictions.name`, or `jurisdictions.code` (exposed via the computed properties below)  to filter certificates by jurisdiction.
+     */
+    public $jurisdictions;
+    /**
+     * @var CertificateAttributeModel[] A list of certificate attributes that apply to this certificate.     You can fetch this data by specifying `$include=attributes` when calling a certificate fetch API.
+     */
+    public $attributes;
+    /**
+     * @var HistoryModel[] A list of update histories for this certificate.     You can fetch this data by specifying `$include=histories` when calling a certificate fetch API.
+     */
+    public $histories;
+    /**
+     * @var CertificateJobModel[] The jobs (and their phases / tasks) associated with this certificate.     On POST / PUT: supply the `id` of each existing job — and optionally nested phase /  task `id`s — to link them to this certificate. All other fields on each entry  (`name`, `jobNumber`, `isExplicit`, etc.) are server-computed and ignored  on input.     On GET: populated when `$include=jobs` is specified. Use `$include=jobs.phases`  to also expand the phases within each job, and `$include=jobs.tasks` to expand the  tasks within each phase (which implies `jobs` and `jobs.phases`).
+     */
+    public $jobs;
+    /**
+     * @var CertificateLogModel[] A list of logs for this certificate.     You can fetch this data by specifying `$include=logs` when calling a certificate fetch API.
+     */
+    public $logs;
+    /**
+     * @var CertificateInvalidReasonModel[] For a certificate with an invalid status, this lists the reasons why the certificate is invalid.     You can fetch this data by specifying `$include=invalid_reasons` when calling a certificate fetch API.
+     */
+    public $invalidReasons;
+    /**
+     * @var CustomFieldModel[] A list of custom defined fields for this certificate.     You can fetch this data by specifying `$include=custom_fields` when calling a certificate fetch API.
+     */
+    public $customFields;
+    /**
+     * @var int The unique ID number of current AvaTax Exemption Certificate that refers this certificate.
+     */
+    public $ecmsId;
+    /**
+     * @var string The status of current AvaTax Exemption Certificate that refers to this certificate.
+     */
+    public $ecmsStatus;
+    /**
+     * @var string This field is available for input only. To retrieve the image after creation, use the  `DownloadCertificateImage` API.     When creating a certificate, you may optionally provide a PDF image in Base64 URLEncoded format.  PDFs are automatically parsed into individual page JPG images and can be retrieved back  later as either the original PDF or the individual pages.     To create a certificate, you must provide one of the following fields: either a `filename`, a `pdf` file,  or an array of JPG `pages`. The API will return an error if you omit these fields or if you attempt to  put values in more than one of them.
+     */
+    public $pdf;
+    /**
+     * @var string[] This field is available for input only. To retrieve the image after creation, use the  `DownloadCertificateImage` API.     When creating a certificate, you may optionally provide a list of JPG images, one per page, in  Base64 URLEncoded format. These JPG images are automatically combined into a single downloadable  PDF and can be retrieved back later as either the original JPG images or the combined PDF.     To create a certificate, you must provide one of the following fields: either a `filename`, a `pdf` file,  or an array of JPG `pages`. The API will return an error if you omit these fields or if you attempt to  put values in more than one of them.
+     */
+    public $pages;
+}
+/**
+ * Represents a vendor from whom you purchase products and/or services.
+ * This model inherits all properties from CustomerModel and adds vendor-specific functionality.
+ * Swagger Name: AvaTaxClient
+ */
+class VendorModel
+{
+    /**
+     * @var boolean Indicates whether this entity is a vendor.  This flag helps distinguish vendors from regular customers in the system.  Note: This field is automatically set to true for vendor endpoints and cannot be overridden by user filters.
+     */
+    public $isVendor;
+    /**
+     * @var VendorAdditionalInfoModel 
+     */
+    public $vendorAdditionalInfo;
+    /**
+     * @var int The unique ID number of this customer.
+     */
+    public $id;
+    /**
+     * @var int The unique ID number of the AvaTax company that recorded this customer.
+     */
+    public $companyId;
+    /**
+     * @var string The unique code identifying this customer. Must be unique within your company.     This code should be used in the `customerCode` field of any call that creates or adjusts a transaction  in order to ensure that all exemptions that apply to this customer are correctly considered.     Note: This field is case sensitive.
+     */
+    public $customerCode;
+    /**
+     * @var string A customer-configurable alternate ID number for this customer. You may set this value to match any  other system that would like to reference this customer record.
+     */
+    public $alternateId;
+    /**
+     * @var string A friendly name identifying this customer.
+     */
+    public $name;
+    /**
+     * @var string Indicates the "Attn:" component of the address for this customer, if this customer requires mailings to be shipped  to the attention of a specific person or department name.
+     */
+    public $attnName;
+    /**
+     * @var string First line of the street address of this customer.
+     */
+    public $line1;
+    /**
+     * @var string Second line of the street address of this customer.
+     */
+    public $line2;
+    /**
+     * @var string City component of the street address of this customer.
+     */
+    public $city;
+    /**
+     * @var string Postal Code / Zip Code component of the address of this customer.
+     */
+    public $postalCode;
+    /**
+     * @var string The main phone number for this customer.
+     */
+    public $phoneNumber;
+    /**
+     * @var string The fax phone number for this customer, if any.
+     */
+    public $faxNumber;
+    /**
+     * @var string The main email address for this customer.
+     */
+    public $emailAddress;
+    /**
+     * @var string The name of the main contact person for this customer.
+     */
+    public $contactName;
+    /**
+     * @var string Date when this customer last executed a transaction.
+     */
+    public $lastTransaction;
+    /**
+     * @var string The date when this record was created.
+     */
+    public $createdDate;
+    /**
+     * @var string The date/time when this record was last modified.
+     */
+    public $modifiedDate;
+    /**
+     * @var string Name or ISO 3166 code identifying the country.     This field supports many different country identifiers:   * Two character ISO 3166 codes   * Three character ISO 3166 codes   * Fully spelled out names of the country in ISO supported languages   * Common alternative spellings for many countries     For a full list of all supported codes and names, please see the Definitions API `ListCountries`.
+     */
+    public $country;
+    /**
+     * @var string ISO 3166 code identifying the region within the country.  Two and three character ISO 3166 region codes.  This is a required field if the country is US or CA. For other countries, this is an optional field.  For a full list of all supported codes, please see the Definitions API `ListRegions`.
+     */
+    public $region;
+    /**
+     * @var boolean True if this customer record is specifically used for bill-to purposes.
+     */
+    public $isBill;
+    /**
+     * @var boolean True if this customer record is specifically used for ship-to purposes.
+     */
+    public $isShip;
+    /**
+     * @var string For customers in the United States, this field is the federal taxpayer ID number. For businesses, this is  a Federal Employer Identification Number. For individuals, this will be a Social Security Number.
+     */
+    public $taxpayerIdNumber;
+    /**
+     * @var CertificateModel[] A list of exemption certficates that apply to this customer. You can fetch this data by specifying  `$include=certificates` when calling a customer fetch API.
+     */
+    public $certificates;
+    /**
+     * @var CustomFieldModel[] A list of custom fields defined on this customer.     For more information about custom fields, see the [Avalara Help Center article about custom fields](https://help.avalara.com/0021_Avalara_CertCapture/All_About_CertCapture/Edit_or_Remove_Details_about_Customers).
+     */
+    public $customFields;
+    /**
+     * @var ExposureZoneModel[] A list of exposure zones where you do business with this customer.     To keep track of certificates that are needed for each customer, set this value to a list of all exposure zones where you  sell products to this customer. You can find a list of exposure zones by calling `ListExposureZones`.     This field is often called "Ship-To States" or "Ship-To Zones", since it generally refers to locations where you ship products  when this customer makes a purchase.     This field is useful for audit purposes since it helps you ensure you have the necessary certificates for each customer.
+     */
+    public $exposureZones;
+    /**
+     * @var CustomerModel[] A list of bill-to customer records that are connected to this ship-to customer.     Customer records represent businesses or individuals who can provide exemption certificates. Some customers  may have certificates that are linked to their shipping address or their billing address. To group these  customer records together, you may link multiple bill-to and ship-to addresses together to represent a single  entity that has multiple different addresses of different kinds.
+     */
+    public $billTos;
+    /**
+     * @var CustomerModel[] A list of ship-to customer records that are connected to this bill-to customer.     Customer records represent businesses or individuals who can provide exemption certificates. Some customers  may have certificates that are linked to their shipping address or their billing address. To group these  customer records together, you may link multiple bill-to and ship-to addresses together to represent a single  entity that has multiple different addresses of different kinds.
+     */
+    public $shipTos;
+    /**
+     * @var CustomerAttributeModel[] A list of attributes that apply to this customer.     You can fetch this data by specifying `$include=attributes` when calling a customer fetch API.
+     */
+    public $attributes;
+    /**
+     * @var ActiveCertificateModel[] A list of active certificates with exemption reasons.
+     */
+    public $activeCertificates;
+    /**
+     * @var HistoryModel[] A list of field update histories for this customer.
+     */
+    public $histories;
+    /**
+     * @var CertificateLogModel[] A list of logs for this customer.
+     */
+    public $logs;
+    /**
+     * @var StateModel[] A list of states where this customer ships to.
+     */
+    public $shipToStates;
+}
+/**
  * Verify that a MultiDocument object matches the information in your accounting system.
  *  
  * If all attributes of the MultiDocument object match the values in your request, the
@@ -17097,21 +20251,6 @@ class VoidTransactionModel
      * @var string Please specify the reason for voiding or cancelling this transaction.  To void the transaction, please specify the reason 'DocVoided'.  If you do not provide a reason, the void command will fail. (See VoidReasonCode::* for a list of allowable values)
      */
     public $code;
-}
-/**
- * Represents a verification request using Skyscraper for a company
- * Swagger Name: AvaTaxClient
- */
-class requiredFilingCalendarDataFieldModel
-{
-    /**
-     * @var string Region of the verification request
-     */
-    public $name;
-    /**
-     * @var string Username that we are using for verification
-     */
-    public $description;
 }
 /**
  * The Response of the /shippingverify endpoint. Describes the result of checking all applicable shipping rules against each line in the transaction.

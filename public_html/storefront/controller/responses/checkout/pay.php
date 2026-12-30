@@ -1,4 +1,5 @@
-<?php
+<?php /** @noinspection PhpMultipleClassDeclarationsInspection */
+
 /*
  *   $Id$
  *
@@ -58,7 +59,7 @@ class ControllerResponsesCheckoutPay extends AController
 
         //set a tax zone for tax class based on session data
         $tax_zone_id = $tax_country_id = null;
-        $guestSessionData = $this->session->data['fc']['guest'] ?: $this->session->data['guest'];
+        $guestSessionData = $this->session->data['fc']['guest'] ? : $this->session->data['guest'];
         if ($this->allow_guest && $guestSessionData) {
             //when payment address was set as the address for taxes
             if ($this->config->get('config_tax_customer')) {
@@ -81,9 +82,9 @@ class ControllerResponsesCheckoutPay extends AController
         $this->fc_session =& $this->session->data['fc'];
 
         $this->fc_session['payment_method'] = $this->fc_session['payment_method']
-            ?: $this->session->data['payment_method'];
+            ? : $this->session->data['payment_method'];
         $this->fc_session['shipping_method'] = $this->fc_session['shipping_method']
-            ?: $this->session->data['shipping_method'];
+            ? : $this->session->data['shipping_method'];
 
         //set cart key into cookie every request to compare it on js-side
         // (case when two single-checkout tabs opened)
@@ -96,7 +97,7 @@ class ControllerResponsesCheckoutPay extends AController
                 'domain'   => null,
                 'secure'   => (defined('HTTPS') && HTTPS),
                 'httponly' => false,
-                'samesite' => ((defined('HTTPS') && HTTPS) ? 'None' : 'lax')
+                'samesite' => ((defined('HTTPS') && HTTPS) ? 'None' : 'lax'),
             ]
         );
     }
@@ -107,14 +108,13 @@ class ControllerResponsesCheckoutPay extends AController
         //this needed to save session for next controller call
         $this->session->data['fc'] = $this->fc_session;
         //refresh global session guest data with fc guest data
-        if($this->session->data['fc']['guest'] && $this->allow_guest){
+        if ($this->session->data['fc']['guest'] && $this->allow_guest) {
             $this->session->data['guest'] = $this->session->data['fc']['guest'];
         }
     }
 
     public function main()
     {
-
         $this->data['error'] = '';
         $this->extensions->hk_InitData($this, __FUNCTION__);
         $request = array_merge($this->request->get, $this->request->post);
@@ -151,7 +151,7 @@ class ControllerResponsesCheckoutPay extends AController
             if ($order_details['order_status_id'] > 0) {
                 //show message about already created order
                 $this->data['info'] = $this->language->getAndReplace(
-                    'fast_checkout_text_info_duplicate_order',
+                              'fast_checkout_text_info_duplicate_order',
                     replaces: $this->html->getSecureURL('r/checkout/pay/success', '&order_id=' . $order_id)
                 );
                 //release this order from session
@@ -181,7 +181,8 @@ class ControllerResponsesCheckoutPay extends AController
             }
         }
 
-        $this->data['payment_equal_shipping_address'] = $this->config->get('fast_checkout_payment_address_equal_shipping');
+        $this->data['payment_equal_shipping_address'] =
+            $this->config->get('fast_checkout_payment_address_equal_shipping');
         $this->data['all_addresses'] = [];
         $tax_country_id = $tax_zone_id = '';
 
@@ -195,7 +196,7 @@ class ControllerResponsesCheckoutPay extends AController
             //was address changed?
             $address_id = $this->customer->getAddressId();
             if ($this->request->get['payment_address_id']) {
-                $address_id = (int)$this->request->get['payment_address_id'];
+                $address_id = (int) $this->request->get['payment_address_id'];
             } else {
                 if ($this->fc_session['payment_address_id']) {
                     if (
@@ -230,9 +231,12 @@ class ControllerResponsesCheckoutPay extends AController
 
             if (!$this->request->get['shipping_address_id']) {
                 //validate payment address. See hook calls inside. Some extensions can affect it
-                $this->error = $this->model_account_address->validateAddressData((array)$this->data['payment_address']);
+                $this->error = $this->model_account_address->validateAddressData(
+                    (array) $this->data['payment_address']
+                );
                 if ($this->error) {
-                    $this->data['error'] = $this->language->get('fast_checkout_text_payment_address') . ": " . implode("\n", $this->error);
+                    $this->data['error'] = $this->language->get('fast_checkout_text_payment_address') 
+                        . ": " . implode("\n", $this->error);
                 }
             }
         } elseif ($this->allow_guest) {
@@ -247,16 +251,15 @@ class ControllerResponsesCheckoutPay extends AController
             if (!$this->fc_session['guest']['address_1']) {
                 //shipping required, show an address form.
                 $this->action = 'enter';
-                $this->_addressForm('payment', (array)$this->data['default_address']);
+                $this->_addressForm('payment', (array) $this->data['default_address']);
                 return;
             } else {
-                if ($this->fc_session['guest']) {
-                    $tax_country_id = $this->config->get('config_tax_customer')
-                        ? $this->fc_session['guest']['country_id']
-                        : '';
-                    $tax_zone_id = $this->config->get('config_tax_customer')
-                        ? $this->fc_session['guest']['zone_id']
-                        : '';
+                //take payment address for taxes also when shipping is not required
+                if ($this->fc_session['guest']
+                    && ($this->config->get('config_tax_customer') || !$this->cart->hasShipping())
+                ) {
+                    $tax_country_id = $this->fc_session['guest']['country_id'];
+                    $tax_zone_id = $this->fc_session['guest']['zone_id'];
                 }
             }
         }
@@ -293,9 +296,13 @@ class ControllerResponsesCheckoutPay extends AController
                     return;
                 }
                 //was address changed?
-                $address_id = (int)$this->request->get['shipping_address_id']
-                    ?: $this->fc_session['shipping_address_id']
-                        ?: $this->customer->getAddressId();
+                $address_id = (int) $this->request->get['shipping_address_id']
+                    ? : $this->fc_session['shipping_address_id']
+                        ? : $this->customer->getAddressId();
+                //remove shipping methods if address changed (for getting new rates from API)
+                if ((int) $this->request->get['shipping_address_id']) {
+                    unset($this->fc_session['shipping_methods']);
+                }
 
                 foreach ($this->data['all_addresses'] as $adr) {
                     if ($adr['address_id'] == $address_id) {
@@ -326,13 +333,14 @@ class ControllerResponsesCheckoutPay extends AController
                 //validate payment address. See hook calls inside. Some extensions can affect it
                 $this->error = $this->model_account_address->validateAddressData($addressData);
                 if ($this->error) {
-                    $this->data['error'] = $this->language->get('fast_checkout_text_shipping_address') . ": " . implode("\n", $this->error);
+                    $this->data['error'] = $this->language->get('fast_checkout_text_shipping_address') 
+                        . ": " . implode( "\n", $this->error );
                 }
             } else {
                 if ($this->allow_guest && !$this->fc_session['guest']['shipping']) {
                     //shipping required, show an address form for guest
                     $this->action = 'enter';
-                    $this->_addressForm('shipping', (array)$this->data['default_address']);
+                    $this->_addressForm('shipping', (array) $this->data['default_address']);
                     return;
                 } else {
                     if ($this->allow_guest && $this->fc_session['guest']) {
@@ -420,13 +428,22 @@ class ControllerResponsesCheckoutPay extends AController
 
             //customer details
             $this->data['customer_email'] = $this->customer->getEmail();
-            $phone = $this->data['customer_telephone'] = $this->customer->getTelephone() ?: $this->fc_session['telephone'];
+            $phone = $this->data['customer_telephone'] = $this->fc_session['telephone']
+                ? : $this->customer->getTelephone();
 
             $form = new AForm();
             $form->loadFromDb('CustomerFrm');
             $telephoneField = $form->getField('telephone');
-            $this->data['phone_pattern'] = $telephoneField['regexp_pattern'] ?: DEFAULT_PHONE_REGEX_PATTERN;
-            if (mb_strlen($phone) < 3 || mb_strlen($phone) > 32 || !preg_match($this->data['phone_pattern'], $phone)) {
+            $this->data['phone_pattern'] = $telephoneField['regexp_pattern'] ? : DEFAULT_PHONE_REGEX_PATTERN;
+            $isPhoneRequired = (bool) $telephoneField['required'];
+            $hasPhone = trim($phone) !== '';
+            if (($isPhoneRequired || $hasPhone)
+                && (
+                    mb_strlen($phone) < 3 
+                    || mb_strlen($phone) > 32
+                    || !preg_match( $this->data['phone_pattern'], $phone )
+                )
+            ) {
                 //hide payment form when phone number required and incorrect
                 $this->data['show_payment'] = false;
                 $this->data['invalid_phone'] = true;
@@ -443,7 +460,7 @@ class ControllerResponsesCheckoutPay extends AController
 
         $this->addLoginForm($request, $getParams);
 
-        $this->data['step'] = $this->data['step'] ?: 'payment';
+        $this->data['step'] = $this->data['step'] ? : 'payment';
 
         //last step with a payment form
         $this->data['action'] = $this->action;
@@ -478,7 +495,7 @@ class ControllerResponsesCheckoutPay extends AController
         //add order checksum when order already created
         /** @var ModelCheckoutOrder $mdl */
         $mdl = $this->loadModel('checkout/order');
-        $this->data['order_checksum'] = $mdl->getChecksum((int)$this->session->data['order_id']);
+        $this->data['order_checksum'] = $mdl->getChecksum((int) $this->session->data['order_id']);
 
         $this->view->batchAssign($this->data);
         /** @see public_html/storefront/view/default/template/responses/checkout/main.tpl */
@@ -555,7 +572,7 @@ class ControllerResponsesCheckoutPay extends AController
                             'lastname'  => $this->customer->getLastName(),
                             'email'     => $this->customer->getEmail(),
                             'telephone' => $request['telephone'],
-                            'fax'       => $this->customer->getFax()
+                            'fax'       => $this->customer->getFax(),
                         ]
                     );
                 }
@@ -577,12 +594,12 @@ class ControllerResponsesCheckoutPay extends AController
         } else {
             $this->_to_log(
                 $this->language->getAndReplace(
-                    'fast_checkout_error_unexpected_log',
-                    replaces: var_export($in_data, true)
-                    . PHP_EOL
-                    . "OrderID: " . var_export($order_id, true)
-                    . PHP_EOL
-                    . "OrderData: " . var_export($order->getOrderData(), true)
+                              'fast_checkout_error_unexpected_log',
+                    replaces: var_export(sanitizeForLog($in_data), true)
+                              . PHP_EOL
+                              . "OrderID: " . var_export($order_id, true)
+                              . PHP_EOL
+                              . "OrderData: " . var_export(sanitizeForLog($order->getOrderData()), true)
                 )
             );
             $this->error['message'] = $this->language->get('fast_checkout_error_unexpected');
@@ -590,7 +607,7 @@ class ControllerResponsesCheckoutPay extends AController
             unset($this->session->data['order_id']);
             $this->main();
         }
-        return $order_id ?: false;
+        return $order_id ? : false;
     }
 
     protected function addLoginForm($request, $get_params)
@@ -622,8 +639,8 @@ class ControllerResponsesCheckoutPay extends AController
                 ]
             );
 
-            $this->data['customer_email'] = $request['email'] ?: $this->fc_session['guest']['email'];
-            $this->data['customer_telephone'] = $request['telephone'] ?: $this->fc_session['guest']['telephone'];
+            $this->data['customer_email'] = $request['email'] ? : $this->fc_session['guest']['email'];
+            $this->data['customer_telephone'] = $request['telephone'] ? : $this->fc_session['guest']['telephone'];
             $this->data['reset_url'] = $this->html->getSecureURL('account/login');
         }
     }
@@ -632,8 +649,8 @@ class ControllerResponsesCheckoutPay extends AController
     {
         $this->data['payment_methods'] = $this->_get_payment_methods();
         $this->data['payment_method'] = $request['payment_method']
-            ?: $this->data['payment_method']
-                ?: $this->fc_session['payment_method']['id'];
+            ? : $this->data['payment_method']
+                ? : $this->fc_session['payment_method']['id'];
 
         if (count($this->data['payment_methods']) == 1
             && current($this->data['payment_methods'])['id'] == 'no_payment_required'
@@ -654,8 +671,7 @@ class ControllerResponsesCheckoutPay extends AController
             if (!$this->data['payment_method'] && !$selected_payment) {
                 //check autoselect payment
                 foreach ($this->data['payment_methods'] as $id => $payment) {
-                    $pSettings = $this->model_checkout_extension->getSettings($id);
-                    if ($pSettings[$id . '_autoselect']) {
+                    if ($payment['autoselect']) {
                         $this->data['payment_method'] = $id;
                     }
                 }
@@ -667,7 +683,7 @@ class ControllerResponsesCheckoutPay extends AController
         //show a selected payment form
         if ($this->data['payment_method']) {
             $this->fc_session['payment_method'] = [
-                'id' => $this->data['payment_method'],
+                'id'    => $this->data['payment_method'],
                 'title' => $this->data['payment_method'] == 'no_payment_required'
                     ? $this->language->get('no_payment_required')
                     : $this->data['payment_methods'][$this->data['payment_method']]['title'],
@@ -741,9 +757,9 @@ class ControllerResponsesCheckoutPay extends AController
                 );
             }
             $this->data['balance_remains'] = $this->data['balance_value'];
-            if ((float)$this->data['used_balance'] > 0) {
+            if ((float) $this->data['used_balance'] > 0) {
                 $this->data['balance_remains'] = $this->currency->format(
-                    $balance_def_currency - (float)$this->data['used_balance']
+                    $balance_def_currency - (float) $this->data['used_balance']
                 );
             }
         } else {
@@ -830,7 +846,9 @@ class ControllerResponsesCheckoutPay extends AController
                         $this->config->get('config_tax')
                     )
                 ),
-                'href'      => $this->html->getSEOURL('product/product', '&product_id=' . $cartProduct['product_id'], true),
+                'href'      => $this->html->getSEOURL(
+                    'product/product', '&product_id=' . $cartProduct['product_id'], true
+                ),
             ];
         }
 
@@ -839,18 +857,18 @@ class ControllerResponsesCheckoutPay extends AController
         if ($virtual_products) {
             foreach ($virtual_products as $virtual) {
                 $products[] = [
-                    'name'      => ($virtual['name'] ?: 'Virtual Product'),
+                    'name'      => ($virtual['name'] ? : 'Virtual Product'),
                     'model'     => $virtual['model'],
                     'price'     => $this->currency->format(
                         $virtual['amount'],
                         $this->currency->getCode()
                     ),
-                    'quantity'  => ($virtual['quantity'] ?: 1),
+                    'quantity'  => ($virtual['quantity'] ? : 1),
                     'option'    => [],
-                    'weight'    => (float)$virtual['weight'],
+                    'weight'    => (float) $virtual['weight'],
                     'thumbnail' => $virtual['thumbnail'],
                 ];
-                $this->data['items_total'] += ($virtual['quantity'] ?: 1)
+                $this->data['items_total'] += ($virtual['quantity'] ? : 1)
                     * $this->currency->format(
                         $virtual['amount'],
                         $this->currency->getCode(),
@@ -964,7 +982,7 @@ class ControllerResponsesCheckoutPay extends AController
     public function success()
     {
         $this->extensions->hk_InitData($this, __FUNCTION__);
-        $order_id = (int)$this->request->get['order_id'];
+        $order_id = (int) $this->request->get['order_id'];
         if (!$order_id || !is_numeric($order_id) || $this->session->data['processed_order_id'] != $order_id) {
             $this->error['message'] = $this->language->get('fast_checkout_error_unexpected');
             $this->main();
@@ -1017,7 +1035,7 @@ class ControllerResponsesCheckoutPay extends AController
             $mdl = $this->loadModel('checkout/fast_checkout', 'storefront');
             //for guest build tokenized access to download and order details.
             $secToken = $mdl->getGuestToken($order_id);
-            if(!$secToken){
+            if (!$secToken) {
                 $this->log->write('Cannot find guest_token for order id: ' . $order_id);
             }
             $order_token = generateOrderToken($order_id, $order_data['email'], $secToken);
@@ -1074,7 +1092,7 @@ class ControllerResponsesCheckoutPay extends AController
 
         $this->data['gaOrderData'] = AOrder::getGoogleAnalyticsOrderData($order_data);
         $this->data['gaOrderData']['transaction_id'] = $order_id;
-        $this->_clear_data();
+        $this->clearSessionData();
         $this->data['step'] = 'process';
 
         $this->extensions->hk_UpdateData($this, __FUNCTION__);
@@ -1099,13 +1117,13 @@ class ControllerResponsesCheckoutPay extends AController
             'email'         => $order_data['email'],
             'telephone'     => $order_data['telephone'],
             'fax'           => $order_data['fax'],
-            'company'       => ($order_data['shipping_company'] ?: $order_data['payment_company']),
-            'address_1'     => ($order_data['shipping_address_1'] ?: $order_data['payment_address_1']),
-            'address_2'     => ($order_data['shipping_address_2'] ?: $order_data['payment_address_2']),
-            'city'          => ($order_data['shipping_city'] ?: $order_data['payment_city']),
-            'postcode'      => ($order_data['shipping_postcode'] ?: $order_data['payment_postcode']),
-            'country_id'    => ($order_data['shipping_country_id'] ?: $order_data['payment_country_id']),
-            'zone_id'       => ($order_data['shipping_zone_id'] ?: $order_data['payment_zone_id']),
+            'company'       => ($order_data['shipping_company'] ? : $order_data['payment_company']),
+            'address_1'     => ($order_data['shipping_address_1'] ? : $order_data['payment_address_1']),
+            'address_2'     => ($order_data['shipping_address_2'] ? : $order_data['payment_address_2']),
+            'city'          => ($order_data['shipping_city'] ? : $order_data['payment_city']),
+            'postcode'      => ($order_data['shipping_postcode'] ? : $order_data['payment_postcode']),
+            'country_id'    => ($order_data['shipping_country_id'] ? : $order_data['payment_country_id']),
+            'zone_id'       => ($order_data['shipping_zone_id'] ? : $order_data['payment_zone_id']),
             'language_code' => $this->language->getLanguageCode(),
         ];
 
@@ -1128,7 +1146,7 @@ class ControllerResponsesCheckoutPay extends AController
             // add the ability to overwrite data via hooks
             $this->extensions->hk_ProcessData($this, __FUNCTION__);
 
-            $customer_id = (int)$mdl->addCustomer($this->data['account_data']);
+            $customer_id = (int) $mdl->addCustomer($this->data['account_data']);
             if ($customer_id) {
                 $new_customer = true;
                 $this->data['text_account_created'] = $this->language->get('fast_checkout_text_account_created');
@@ -1155,7 +1173,7 @@ class ControllerResponsesCheckoutPay extends AController
             }
         } else {
             if ($customer_info['customer_id']) {
-                $customer_id = (int)$customer_info['customer_id'];
+                $customer_id = (int) $customer_info['customer_id'];
             }
         }
         //update order_details
@@ -1183,7 +1201,7 @@ class ControllerResponsesCheckoutPay extends AController
     protected function _get_download($orderId, $orderToken = '')
     {
         $downloadUrl = '';
-        $customerId = (int)$this->customer->getId();
+        $customerId = (int) $this->customer->getId();
         $orderDownloads = $this->download->getCustomerOrderDownloads($orderId, $customerId);
         if (!$orderDownloads) {
             return [];
@@ -1219,7 +1237,7 @@ class ControllerResponsesCheckoutPay extends AController
                     . ($orderToken ? '&ot=' . $orderToken : '')
                 );
                 $downloadInfo['text_status'] = '';
-                $downloadInfo['size'] = round((float)substr($size, 0, strpos($size, '.') + 4), 2) . $suffix[$i];
+                $downloadInfo['size'] = round((float) substr($size, 0, strpos($size, '.') + 4), 2) . $suffix[$i];
             } else {
                 $downloadInfo['text_status'] = $text_status;
                 $downloadInfo['size'] = '';
@@ -1268,11 +1286,11 @@ class ControllerResponsesCheckoutPay extends AController
 
         return [
             'count'        => $downloadsCount,
-            'download_url' => $downloadUrl
+            'download_url' => $downloadUrl,
         ];
     }
 
-    protected function _clear_data()
+    protected function clearSessionData()
     {
         unset(
             $this->session->data['used_balance'],
@@ -1283,7 +1301,8 @@ class ControllerResponsesCheckoutPay extends AController
             $this->session->data['payment_method'],
             $this->session->data['payment_methods'],
             $this->session->data['order_id'],
-            $this->session->data['fc']
+            $this->session->data['fc'],
+            $this->session->data['processing_order_errors']
         );
         $this->fc_session = [];
         $this->cart->clear();
@@ -1401,7 +1420,7 @@ class ControllerResponsesCheckoutPay extends AController
 
         //all good save guest address
         $sessionGuest =& $this->session->data['fc']['guest'];
-        $sessionGuest = $sessionGuest ?: [];
+        $sessionGuest = $sessionGuest ? : [];
         //is this the first or payment address?
         if ($this->request->get['type'] == 'payment'
             || !$this->fc_session['guest']
@@ -1410,12 +1429,12 @@ class ControllerResponsesCheckoutPay extends AController
             //do not clear if we have guest data and edit
             $sessionGuest = array_merge($sessionGuest, $post);
 
-            if ($this->config->get('config_customer_tax')) {
+            if ($this->config->get('config_tax_customer')) {
                 $this->tax->setZone($post['country_id'], $post['zone_id']);
             }
 
             $this->loadModel('localisation/country');
-            $countryInfo = $this->model_localisation_country->getCountry((int)$post['country_id']);
+            $countryInfo = $this->model_localisation_country->getCountry((int) $post['country_id']);
             if ($countryInfo) {
                 $sessionGuest['country'] = $countryInfo['name'];
                 $sessionGuest['iso_code_2'] = $countryInfo['iso_code_2'];
@@ -1429,7 +1448,7 @@ class ControllerResponsesCheckoutPay extends AController
             }
 
             $this->loadModel('localisation/zone');
-            $zoneInfo = $this->model_localisation_zone->getZone((int)$post['zone_id']);
+            $zoneInfo = $this->model_localisation_zone->getZone((int) $post['zone_id']);
             if ($zoneInfo) {
                 $sessionGuest['zone'] = $zoneInfo['name'];
                 $sessionGuest['zone_code'] = $zoneInfo['code'];
@@ -1443,10 +1462,9 @@ class ControllerResponsesCheckoutPay extends AController
             || isset($post['same_as_shipping'])
             || $this->config->get('fast_checkout_payment_address_equal_shipping')
         ) {
-
-            $sessionGuest['email'] = $post['email'] ?: $sessionGuest['email'];
-            $sessionGuest['telephone'] = $post['telephone'] ?: $sessionGuest['telephone'];
-            $sessionGuest['shipping'] = array_merge((array)$sessionGuest['shipping'], $post);
+            $sessionGuest['email'] = $post['email'] ? : $sessionGuest['email'];
+            $sessionGuest['telephone'] = $post['telephone'] ? : $sessionGuest['telephone'];
+            $sessionGuest['shipping'] = array_merge((array) $sessionGuest['shipping'], $post);
 
             $this->loadModel('localisation/country');
             $countryInfo = $this->model_localisation_country->getCountry($post['country_id']);
@@ -1472,7 +1490,7 @@ class ControllerResponsesCheckoutPay extends AController
                 $sessionGuest['shipping']['zone_code'] = '';
             }
 
-            if (!$this->config->get('config_customer_tax')) {
+            if (!$this->config->get('config_tax_customer')) {
                 $this->tax->setZone($post['country_id'], $post['zone_id']);
             }
         }
@@ -1506,28 +1524,28 @@ class ControllerResponsesCheckoutPay extends AController
             ]
         );
 
-        $countryId = (int)$this->request->post['country_id']
-            ?: (int)$data['country_id']
-                ?: (int)$this->config->get('config_country_id');
-        $zoneId = (int)$this->request->post['zone_id']
-            ?: (int)$data['zone_id']
-                ?: (int)$this->config->get('config_zone_id');
+        $countryId = (int) $this->request->post['country_id']
+            ? : (int) $data['country_id']
+                ? : (int) $this->config->get('config_country_id');
+        $zoneId = (int) $this->request->post['zone_id']
+            ? : (int) $data['zone_id']
+                ? : (int) $this->config->get('config_zone_id');
 
         $addressForm = new AForm();
         $addressForm->loadFromDb(static::$formTxtId);
 
         $formElements = $addressForm->getFormElements(static::$formTxtId);
-        foreach ($formElements as $group => $elements) {
+        foreach ($formElements as $elements) {
             foreach ($elements as $name => $element) {
                 //error messages
                 $this->data['errors'][$name] = $this->error[$name];
-                $this->data['entry_' . $name] = $element->display_name ?: $this->language->get('entry_' . $name);
+                $this->data['entry_' . $name] = $element->display_name ? : $this->language->get('entry_' . $name);
 
                 $elmValue = $this->request->post[$name]
-                    ?: $data[$name]
-                        ?: $this->fc_session['guest'][$name]
+                    ? : $data[$name]
+                        ? : $this->fc_session['guest'][$name]
                             //take extended fields value
-                            ?: $data['ext_fields'][$name];
+                            ? : $data['ext_fields'][$name];
 
                 if ($name == 'country_id') {
                     $element->value = $countryId;
@@ -1602,10 +1620,12 @@ class ControllerResponsesCheckoutPay extends AController
                     && $customer_info['data']['email_activation']
                 ) {
                     //show link for resend activation code to email
-                    $enc = new AEncryption($this->config->get('encryption_key'));
-                    $rid = $enc->encrypt($customer_info['customer_id'] . '::' . $customer_info['data']['email_activation']);
+                    $enc = new AEncryption((string) $this->config->get('encryption_key'));
+                    $rid = $enc->encrypt(
+                        $customer_info['customer_id'] . '::' . $customer_info['data']['email_activation']
+                    );
                     $this->error['login_message'] = $this->language->getAndReplace(
-                        'text_resend_activation_email',
+                                  'text_resend_activation_email',
                         replaces: "\n" . $this->html->getSecureURL('account/create/resend', '&rid=' . $rid)
                     );
                 }
@@ -1630,116 +1650,47 @@ class ControllerResponsesCheckoutPay extends AController
      */
     protected function _get_payment_methods()
     {
-        $this->loadModel('checkout/extension');
         $this->loadModel('account/address');
-        $method_data = [];
-        $no_payment = false;
-
-        // If the total amount of order is zero - do redirect on the confirmation page
-        $total = $this->cart->buildTotalDisplay(true);
-
-        $results = $this->model_checkout_extension->getExtensions('payment');
-
-        $ac_payments = [];
-        //#Check config of the selected shipping method and see if we have accepted payments restriction
-        $shipping_ext = explode('.', $this->fc_session['shipping_method']['id']);
-        $ship_ext_config = $this->model_checkout_extension->getSettings($shipping_ext[0]);
-        $accept_payment_ids = $ship_ext_config[$shipping_ext[0] . "_accept_payments"];
-        if ($this->fc_session['used_balance_full']) {
-            $accept_payment_ids = [];
-        }
-
-        if (round($this->cart->getFinalTotal(), 4) == 0) {
-            $paymentHTML = $this->html->buildButton(
-                [
-                    'text'  => $this->language->get('order_confirm'),
-                    'title' => $this->language->get('order_confirm'),
-                    'id'    => 'no_payment_confirm',
-                    'style' => 'btn btn-primary btn-lg btn-block',
-                    'icon'  => 'fa fa-check',
-                ]
-            );
-            $this->view->assign('payment_form', $paymentHTML);
-            $no_payment = true;
-        } elseif (is_array($accept_payment_ids) && count($accept_payment_ids)) {
-            //#filter only allowed payment methods based on shipping
-            foreach ($results as $result) {
-                if (in_array($result['extension_id'], $accept_payment_ids)) {
-                    $ac_payments[] = $result;
-                }
-            }
-        } elseif ($this->fc_session['used_balance_full']) {
-            $paymentHTML = $this->html->buildButton(
-                [
-                    'text'  => $this->language->get('order_confirm'),
-                    'title' => $this->language->get('order_confirm'),
-                    'id'    => 'no_payment_confirm',
-                    'style' => 'btn btn-primary btn-lg btn-block',
-                    'icon'  => 'fa fa-check',
-                ]
-            );
-            $this->view->assign('payment_form', $paymentHTML);
-        } else {
-            $ac_payments = $results;
-        }
 
         $this->data['payment_address'] = $payment_address = $this->customer->isLogged()
-            ? $this->model_account_address->getAddress(
-                $this->fc_session['payment_address_id']
-            )
+            ? $this->model_account_address->getAddress( $this->fc_session['payment_address_id'] )
             : $this->fc_session['guest'];
 
-        $paymentSettings = [];
-        $customerGroupId = $this->customer->getCustomerGroupId() ?? (int)$this->config->get('config_customer_group_id');
-        foreach ($ac_payments as $result) {
-            //#filter only allowed payment methods based on total min/max
-            $pkey = $result['key'];
-            $paymentSettings[$pkey] = $this->model_checkout_extension->getSettings($pkey);
-            $min = $paymentSettings[$pkey][$pkey . "_payment_minimum_total"] ?? null;
-            $max = $paymentSettings[$pkey][$pkey . "_payment_maximum_total"] ?? null;
-            $autoselect = $paymentSettings[$pkey][$pkey . "_autoselect"] ?? null;
-            $customerGroups = filterIntegerIdList((array)$paymentSettings[$pkey][$pkey . "_customer_groups"]);
+        $method_data = $this->cart->getPaymentMethods(
+            (array) $payment_address,
+            (string) $this->fc_session['shipping_method']['id'],
+            $this->customer->getCustomerGroupId()
+        );
 
-            if ((has_value($min) && $total['total'] < $min)
-                || (has_value($max) && $total['total'] > $max)
-                || ($customerGroups && !in_array($customerGroupId, $customerGroups))
-            ) {
-                continue;
-            }
-            /** @var ModelExtensionDefaultCOD $mdl */
-            $mdl = $this->loadModel('extension/' . $pkey);
-            $method = $mdl->getMethod($payment_address);
-            if ($method) {
-                $method_data[$pkey] = $method;
-                //# Add storefront icon if available
-                $icon = $paymentSettings[$pkey][$pkey . "_payment_storefront_icon"];
-                if (has_value($icon)) {
-                    $icon_data = $this->model_checkout_extension->getSettingImage($icon);
-                    $icon_data['image'] = is_numeric($icon)
-                        ? $icon_data['type_dir'] . '/' . $icon_data['resource_path']
-                        : $icon;
-                    $method_data[$pkey]['icon'] = $icon_data;
-                }
-                //check if this is a redirect type of the payment
-                if ($paymentSettings[$pkey][$pkey . "_redirect_payment"]) {
-                    $method_data[$pkey]['is_redirect_payment'] = true;
-                }
-                //if payment with autoselect presents in the list - set first as preselected
-                if (!$this->data['payment_method'] && $autoselect && !$this->fc_session['payment_method']) {
-                    $this->data['payment_method'] = $method['id'];
-                }
-            }
+        $no_payment = isset($method_data['no_payment_required']);
+        if (!$no_payment && $this->fc_session['used_balance_full']) {
+            //order is fully paid by balance - no payment methods needed
+            $method_data = [];
         }
 
-        if ($no_payment) {
-            $method_data = [
-                'no_payment_required' => [
-                    'id'         => 'no_payment_required',
-                    'title'      => $this->language->get('no_payment_required'),
-                    'sort_order' => 1,
+        if ($no_payment || $this->fc_session['used_balance_full']) {
+            $paymentHTML = $this->html->buildButton(
+                [
+                    'text'  => $this->language->get('order_confirm'),
+                    'title' => $this->language->get('order_confirm'),
+                    'id'    => 'no_payment_confirm',
+                    'style' => 'btn btn-primary btn-lg btn-block',
+                    'icon'  => 'fa fa-check',
                 ]
-            ];
+            );
+            $this->view->assign('payment_form', $paymentHTML);
         }
+
+        //if payment with autoselect presents in the list - set first as preselected
+        if (!$this->data['payment_method'] && !$this->fc_session['payment_method']) {
+            foreach ($method_data as $method) {
+                if ($method['autoselect']) {
+                    $this->data['payment_method'] = $method['id'];
+                    break;
+                }
+            }
+        }
+
         // if no "autoselect" methods - set first as preselected
         if (!$this->data['payment_method']) {
             if ($this->fc_session['payment_method']['id']
@@ -1757,7 +1708,7 @@ class ControllerResponsesCheckoutPay extends AController
         return $this->session->data['payment_methods'];
     }
 
-    public function select_shipping( $selected = '', $selectFirst = false)
+    public function select_shipping($selected = '', $selectFirst = false)
     {
         //if shipping not required - skip
         if (!$this->cart->hasShipping()) {
@@ -1766,12 +1717,12 @@ class ControllerResponsesCheckoutPay extends AController
 
         $selected = $selected ?? $this->request->get_or_post('shipping_method');
 
-        $shipMethods = $selected_shipping = [];
+        $selectedArray = [];
         if ($selected) {
-            $selected_shipping = explode('.', $selected);
+            $selectedArray = explode('.', $selected);
         }
 
-        if (!isset($this->fc_session['shipping_methods']) || !$this->config->get('config_shipping_session')){
+        if (!isset($this->fc_session['shipping_methods']) || !$this->config->get('config_shipping_session')) {
             $quote_data = [];
             $results = $this->model_checkout_extension->getExtensions('shipping');
 
@@ -1781,7 +1732,8 @@ class ControllerResponsesCheckoutPay extends AController
                     $this->fc_session['shipping_address_id']
                 );
             } else {
-                $shipping_address = $this->fc_session['guest']['shipping'] ?: $this->session->data['guest']['shipping'];
+                $shipping_address = $this->fc_session['guest']['shipping'] 
+                    ? : $this->session->data['guest']['shipping'];
             }
 
             foreach ($results as $result) {
@@ -1807,12 +1759,11 @@ class ControllerResponsesCheckoutPay extends AController
                 }
             }
 
-            $sort_order = [];
-            foreach ($quote_data as $key => $value) {
-                $sort_order[$key] = $value['sort_order'];
-            }
+            $sortOrderIdx = array_map(function ($value) {
+                return (int) $value['sort_order'];
+            }, $quote_data);
 
-            array_multisort($sort_order, SORT_ASC, $quote_data);
+            array_multisort($sortOrderIdx, SORT_ASC, $quote_data);
             $this->fc_session['shipping_methods'] = $quote_data;
 
             if ($this->fc_session['shipping_method']) {
@@ -1840,9 +1791,9 @@ class ControllerResponsesCheckoutPay extends AController
                         }
                         $this->_to_log($errText . $method['error']);
                     }
-                    if(!$this->fc_session['shipping_method'] && $selectFirst && !$selected){
+                    if (!$this->fc_session['shipping_method'] && $selectFirst && !$selected) {
                         $quotes = $method['quote'];
-                        if($quotes) {
+                        if ($quotes) {
                             $this->fc_session['shipping_method'] = current($quotes);
                         }
                     }
@@ -1853,17 +1804,19 @@ class ControllerResponsesCheckoutPay extends AController
                     . "Probably, need to check shipping setting!"
                 );
             }
+        } else {
+            $shipMethods = $this->fc_session['shipping_methods'] ?? [];
         }
 
-        if(!in_array($selected_shipping[0], array_keys($shipMethods))){
-            $selected = $selected_shipping = [];
+        if (!in_array($selectedArray[0], array_keys($shipMethods))) {
+            $selected = $selectedArray = [];
         }
 
         //# If only 1 shipping - set it as default
-        if ($selected_shipping) {
+        if ($selectedArray) {
             //user selected new shipping method
             $this->fc_session['shipping_method'] =
-                $this->fc_session['shipping_methods'][$selected_shipping[0]]['quote'][$selected_shipping[1]];
+                $this->fc_session['shipping_methods'][$selectedArray[0]]['quote'][$selectedArray[1]];
         } else {
             //set only method
             $only_method = $this->fc_session['shipping_methods'];
@@ -1884,7 +1837,7 @@ class ControllerResponsesCheckoutPay extends AController
 
             if (!$this->fc_session['shipping_method'] && count($only_method) == 1) {
                 $currentKey = key($only_method);
-                $this->fc_session['shipping_method'] = current((array)$only_method[$currentKey]['quote']);
+                $this->fc_session['shipping_method'] = current((array) $only_method[$currentKey]['quote']);
                 if ($this->fc_session['shipping_method']) {
                     $this->fc_session['shipping_method']['auto_selected'] = true;
                 }
@@ -1925,7 +1878,7 @@ class ControllerResponsesCheckoutPay extends AController
             $this->data['shipping_methods'] = [];
         }
         $this->fc_session['shipping_methods'] = $this->data['shipping_methods'];
-        if ($selected_shipping || $selectFirst) {
+        if ($selectedArray || $selectFirst) {
             return $this->updateOrCreateOrder($this->fc_session, ['shipping_method' => $selected]);
         }
         return true;
@@ -2028,7 +1981,7 @@ class ControllerResponsesCheckoutPay extends AController
                         $this->fc_session['used_balance'] = $order_total;
                         $this->fc_session['used_balance_full'] = true;
                         $this->fc_session['payment_method'] = [
-                            'id' => 'no_payment_required',
+                            'id'    => 'no_payment_required',
                             'title' => $this->language->get('no_payment_required'),
                         ];
                     } else { //partial pay
@@ -2127,7 +2080,8 @@ class ControllerResponsesCheckoutPay extends AController
         );
     }
 
-    protected function isPhoneRequired(){
+    protected function isPhoneRequired()
+    {
         $form = new AForm();
         $formTxtId = $this->customer->isLogged() ? 'CustomerFrm' : 'GuestCheckoutFrm';
         $form->loadFromDb($formTxtId);
@@ -2139,11 +2093,11 @@ class ControllerResponsesCheckoutPay extends AController
     {
         $this->extensions->hk_InitData($this, __FUNCTION__);
         $checkSum = $this->request->get['checksum'];
-        $orderId = (int)$this->session->data['order_id'];
+        $orderId = (int) $this->session->data['order_id'];
 
         if (!$checkSum || !$orderId) {
             $this->data['output'] = false;
-        }else{
+        } else {
             /** @var ModelCheckoutOrder $mdl */
             $mdl = $this->loadModel('checkout/order');
             $orderCheckSum = $mdl->getChecksum($orderId);

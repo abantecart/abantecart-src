@@ -17,6 +17,7 @@
  *    versions in the future. If you wish to customize AbanteCart for your
  *    needs, please refer to http://www.AbanteCart.com for more information.
  */
+/** @noinspection PhpMultipleClassDeclarationsInspection */
 
 use PaypalServerSdkLib\PaypalServerSdkClient;
 use PaypalServerSdkLib\PaypalServerSdkClientBuilder;
@@ -25,10 +26,6 @@ if (!defined('DIR_CORE') || !IS_ADMIN) {
     header('Location: static_pages/');
 }
 
-/**
- * Class ControllerResponsesExtensionPaypalCommerce
- *
- */
 class ControllerResponsesExtensionPaypalCommerce extends AController
 {
     protected function applyOrderStorePaypalSettings(int $orderId): void
@@ -43,8 +40,8 @@ class ControllerResponsesExtensionPaypalCommerce extends AController
         }
         /** @var ModelSettingSetting $settingMdl */
         $settingMdl = $this->loadModel('setting/setting');
-        $settings = $settingMdl->getSetting('paypal_commerce', (int)$orderInfo['store_id']);
-        foreach ((array)$settings as $key => $value) {
+        $settings = $settingMdl->getSetting('paypal_commerce', (int) $orderInfo['store_id']);
+        foreach ((array) $settings as $key => $value) {
             $this->config->set($key, $value);
         }
     }
@@ -273,7 +270,15 @@ class ControllerResponsesExtensionPaypalCommerce extends AController
             $mdl = $this->loadModel('extension/paypal_commerce');
             //re-init ApiClient
             $mdl->__construct($this->registry);
-            $mdl->updateWebHooks();
+            $whList = $mdl->updateWebHooks();
+            //save event data into settings
+            /** @var ModelSettingSetting $sMdl */
+            $sMdl = $this->loadModel('setting/setting');
+            $sMdl->editSetting(
+                'paypal_commerce',
+                ['paypal_commerce_webhooks' => serialize($whList)],
+                (int) $this->session->data['current_store_id']
+            );
 
             $json['message'] = $this->language->get('paypal_commerce_text_register_webhooks_success');
             $json['error'] = false;
@@ -298,7 +303,7 @@ class ControllerResponsesExtensionPaypalCommerce extends AController
         if (has_value($this->request->post['order_id'])) {
             $order_id = $this->request->post['order_id'];
             $amount = preformatFloat($this->request->post['amount']);
-            $this->applyOrderStorePaypalSettings((int)$order_id);
+            $this->applyOrderStorePaypalSettings((int) $order_id);
             $this->loadModel('sale/order');
             /** @var ModelExtensionPaypalCommerce $mdl */
             $mdl = $this->loadModel('extension/paypal_commerce');
@@ -330,7 +335,7 @@ class ControllerResponsesExtensionPaypalCommerce extends AController
                     //validate if captured
                     if ($chargeData->getIntent() == 'AUTHORIZE' && $data['amount'] >= $amount) {
                         try {
-                            $mdl->capture($authId, number_format($amount, 2), $currencyCode);
+                            $mdl->capture($authId, round($amount, 2), $currencyCode);
                             $json['msg'] = $this->language->get('text_captured_order');
                             // update main order status
                             $this->model_sale_order->addOrderHistory($order_id, [
@@ -341,7 +346,7 @@ class ControllerResponsesExtensionPaypalCommerce extends AController
                             ]);
                         } catch (Exception|Error $e) {
                             $json['error'] = true;
-                            $json['msg'] = __METHOD_ . ' ' . $e->getMessage();
+                            $json['msg'] = __METHOD__ . ' ' . $e->getMessage();
                         }
                     } else {
                         $json['error'] = true;
@@ -428,7 +433,7 @@ class ControllerResponsesExtensionPaypalCommerce extends AController
 
                     //validate if captured
                     if ($remainder >= $amount) {
-                        $refund = $mdl->refund($captureId, number_format($amount, 2), $currencyCode);
+                        $refund = $mdl->refund($captureId, round($amount, 2), $currencyCode);
                         if ($refund->getId()) {
                             $json['msg'] = $this->language->get('text_refund_order');
                             // update main order status
@@ -553,11 +558,11 @@ class ControllerResponsesExtensionPaypalCommerce extends AController
     {
         return [
             'testMode'     => $this->request->get['paypal_commerce_test_mode']
-                ?: $this->config->get('paypal_commerce_test_mode'),
+                ? : $this->config->get('paypal_commerce_test_mode'),
             'clientId'     => $this->request->get['paypal_commerce_client_id']
-                ?: $this->config->get('paypal_commerce_client_id'),
+                ? : $this->config->get('paypal_commerce_client_id'),
             'clientSecret' => $this->request->get['paypal_commerce_client_secret']
-                ?: $this->config->get('paypal_commerce_client_secret')
+                ? : $this->config->get('paypal_commerce_client_secret'),
         ];
     }
 }

@@ -5,7 +5,7 @@
  *   AbanteCart, Ideal OpenSource Ecommerce Solution
  *   http://www.AbanteCart.com
  *
- *   Copyright © 2011-2025 Belavier Commerce LLC
+ *   Copyright © 2011-2026 Belavier Commerce LLC
  *
  *   This source file is subject to Open Software License (OSL 3.0)
  *   License details are bundled with this package in the file LICENSE.txt.
@@ -33,6 +33,9 @@ class ModelAccountCustomer extends Model
 {
     public $error = [];
 
+    /**
+     * @param Registry $registry
+     */
     public function __construct($registry)
     {
         parent::__construct($registry);
@@ -74,7 +77,7 @@ class ModelAccountCustomer extends Model
             $data['customer_group_id'] = (int) $this->config->get('config_customer_group_id');
         }
         if (!isset($data['status'])) {
-            // if need to activate via email  - disable status
+            // if we need to activate via email, disable status
             if ($this->config->get('config_customer_email_activation')) {
                 $data['status'] = 0;
             } else {
@@ -98,18 +101,11 @@ class ModelAccountCustomer extends Model
 
         $data['salt'] = $salt_key = genToken(8);
         $data['password'] = passwordHash($data['password'], $salt_key);
-        $data['store_id'] = (int) $this->config->get('config_store_id');
+        $data['store_id'] = (int) ($data['store_id'] ?? $this->config->get('config_store_id'));
 
         // delete subscription accounts for given email
-        $subscriber = $this->db->query(
-            "SELECT customer_id
-            FROM " . $this->db->table("customers") . "
-            WHERE LOWER(`email`) = LOWER('" . $this->db->escape($encData['email']) . "')
-                AND customer_group_id IN (SELECT customer_group_id
-                                          FROM " . $this->db->table('customer_groups') . "
-                                          WHERE `name` = 'Newsletter Subscribers')"
-        );
-        foreach ($subscriber->rows as $row) {
+        $subscribers = $this->getSubscribersByEmail($encData['email']);
+        foreach ($subscribers as $row) {
             $this->db->query(
                 "DELETE FROM " . $this->db->table("customers") . " 
                  WHERE customer_id = '" . (int) $row['customer_id'] . "'"
@@ -129,9 +125,9 @@ class ModelAccountCustomer extends Model
             } elseif ($dataType == 'float') {
                 $value = (float) $data[$key];
             } elseif ($dataType == 'string') {
-                $value = $this->db->escape(trim($data[$key]));
+                $value = trim($data[$key]);
             } else {
-                $value = $this->db->escape(serialize($data[$key]));
+                $value = serialize($data[$key]);
             }
             $insertArr[$key] = $value;
         }
@@ -146,12 +142,14 @@ class ModelAccountCustomer extends Model
             array_keys($this->data['customer_column_list']),
             $addressColumnList
         );
+        //service form fields and already saved columns must not get into ext_fields
+        $skipKeys = array_merge(
+            ['csrftoken', 'csrfinstance', 'confirm', 'agree', 'captcha', 'recaptcha'],
+            $colNames
+        );
 
         foreach ($data as $key => $value) {
-            if (in_array($key, ['csrftoken', 'csrfinstance', 'confirm', 'agree', 'captcha', 'recaptcha'])) {
-                continue;
-            }
-            if (in_array($key, $colNames)) {
+            if (in_array($key, $skipKeys)) {
                 continue;
             }
             if (is_array($value)) {
@@ -167,16 +165,17 @@ class ModelAccountCustomer extends Model
         }
 
         if ($extFields) {
-            $insertArr['ext_fields'] = $this->db->escape(js_encode($extFields));
+            $insertArr['ext_fields'] = js_encode($extFields);
         }
+        //encrypt raw values first, escape them right before saving
         if ($this->dcrypt->active) {
             $insertArr = $this->dcrypt->encrypt_data($insertArr, 'customers');
-            $insertArr['key_id'] = (int) $data['key_id'];
+            $insertArr['key_id'] = (int) $insertArr['key_id'];
         }
 
         $insertData = [];
         foreach ($insertArr as $k => $v) {
-            $insertData[$k] = "`" . $k . "` = '" . $v . "'";
+            $insertData[$k] = "`" . $k . "` = '" . $this->db->escape($v) . "'";
         }
 
         $sql = "INSERT INTO " . $this->db->table("customers") . "
@@ -269,108 +268,124 @@ class ModelAccountCustomer extends Model
             ],
         ];
         $this->im->send('new_customer', $message_arr, $templateId, $data);
+        $this->cache->remove('customers');
         return $customer_id;
     }
 
     /**
-     * @param array $data
+     * @param array $inData
      *
      * @return bool
      * @throws AException|TransportExceptionInterface
      */
-    public function editCustomer($data)
+    public function editCustomer($inData)
     {
-        $data = (array) $data;
-        if (!$data) {
+        $inData = (array) $inData;
+        if (!$inData) {
             return false;
         }
 
-        $data['store_name'] = $this->config->get('store_name');
+        $inData['store_name'] = $this->config->get('store_name');
 
         $language = new ALanguage($this->registry);
         $language->load($language->language_details['directory']);
         $language->load('common/im');
 
         //update login only if needed
-        if ($data['loginname'] && trim($data['loginname']) != $this->customer->getLoginName()) {
+        if ($inData['loginname'] && trim($inData['loginname']) != $this->customer->getLoginName()) {
             $message_arr = [
                 0 => [
                     'message' => $language->getAndReplace(
                                   'im_customer_account_update_login_to_customer',
-                        replaces: $data['loginname']
+                        replaces: $inData['loginname']
                     ),
                 ],
             ];
-            $data['old_loginname'] = $this->customer->getLoginName();
-            $this->im->send('customer_account_update', $message_arr, 'storefront_customer_account_update', $data);
+            $inData['old_loginname'] = $this->customer->getLoginName();
+            $this->im->send('customer_account_update', $message_arr, 'storefront_customer_account_update', $inData);
         }
 
         //get existing data and compare
         $priorData = $this->getCustomer($this->customer->getId());
-        foreach ($priorData as $rec => $val) {
-            if ($rec == 'email' && $val != $data['email']) {
-                $message_arr = [
-                    0 => [
-                        'message' => $language->getAndReplace(
-                                      'im_customer_account_update_email_to_customer',
-                            replaces: $data['email']
-                        ),
-                    ],
-                ];
-                $data['old_email'] = $val;
-                $this->im->send('customer_account_update', $message_arr, 'storefront_customer_account_update', $data);
+        if($inData['email']) {
+            foreach ($priorData as $rec => $val) {
+                if ($rec == 'email' && $val != $inData['email']) {
+                    $message_arr = [
+                        0 => [
+                            'message' => $language->getAndReplace(
+                                'im_customer_account_update_email_to_customer',
+                                replaces: $inData['email']
+                            ),
+                        ],
+                    ];
+                    $inData['old_email'] = $val;
+                    $this->im->send(
+                        'customer_account_update', $message_arr, 'storefront_customer_account_update', $inData
+                    );
+                }
             }
         }
 
         if (
-            trim($data['firstname']) != $this->customer->getFirstName()
-            || trim($data['lastname']) != $this->customer->getLastName()
-            || trim($data['telephone']) != $this->customer->getTelephone()
-            || trim($data['fax']) != $this->customer->getFax()
+            trim($inData['firstname']) != $this->customer->getFirstName()
+            || trim($inData['lastname']) != $this->customer->getLastName()
+            || trim($inData['telephone']) != $this->customer->getTelephone()
+            || trim($inData['fax']) != $this->customer->getFax()
         ) {
             $message_arr = [
                 0 => [
                     'message' => $language->get('im_customer_account_update_text_to_customer'),
                 ],
             ];
-            $this->im->send('customer_account_update', $message_arr, 'storefront_customer_account_update', $data);
+            $this->im->send('customer_account_update', $message_arr, 'storefront_customer_account_update', $inData);
         }
 
         $updateArr = [];
         if ($this->dcrypt->active) {
-            $data = $this->dcrypt->encrypt_data($data, 'customers');
-            $updateArr[] = "`key_id` = '" . (int) $data['key_id'] . "'";
+            //encrypt full data set (case with deprecated key) 
+            $inData = array_merge($priorData, $inData);
+            $inData = $this->dcrypt->encrypt_data($inData, 'customers');
+            $updateArr[] = "`key_id` = '" . (int) $inData['key_id'] . "'";
         }
 
         foreach ($this->data['customer_column_list'] as $key => $dataType) {
-            if (!isset($data[$key])) {
+            if (!isset($inData[$key])) {
                 continue;
             }
             if ($dataType == 'int') {
-                $value = (int) $data[$key];
+                $value = (int) $inData[$key];
             } elseif ($dataType == 'float') {
-                $value = (float) $data[$key];
+                $value = (float) $inData[$key];
             } elseif ($dataType == 'string') {
-                $value = $this->db->escape(trim($data[$key]));
+                $value = $this->db->escape(trim($inData[$key]));
             } else {
-                $value = $this->db->escape(serialize($data[$key]));
+                $value = $this->db->escape(serialize($inData[$key]));
             }
             $updateArr[] = "`" . $key . "` = '" . $value . "'";
         }
 
         //prepare extended fields values
-        $extFields = (array) $priorData['ext_fields'];
-        $colNames = array_keys($this->data['customer_column_list']);
-        //ignore store_name.
-        $colNames[] = 'store_name';
+        //real table columns (keys of prior data) and ext_fields itself must not get into ext_fields.
+        //Otherwise, with encryption (full data set merge) ext_fields nests into itself on every update
+        //and exceeds JSON depth limit (constraint error 4025)
+        $colNames = array_unique(
+            array_merge(
+                array_keys($this->data['customer_column_list']),
+                array_keys((array) $priorData),
+                ['ext_fields', 'store_name', 'key_id']
+            )
+        );
+        //clean up previously saved data from table columns and nested ext_fields
+        $priorExtFields = (array) $priorData['ext_fields'];
+        $extFields = array_diff_key($priorExtFields, array_flip($colNames));
 
-        foreach ($data as $key => $value) {
+        foreach ($inData as $key => $value) {
             if (in_array($key, $colNames)) {
                 continue;
             }
             if (is_array($value)) {
                 foreach ($value as $subKey => $subValue) {
-                    if (in_array($key, $colNames)) {
+                    if (in_array($subKey, $colNames)) {
                         continue;
                     }
                     $extFields[$key][$subKey] = $subValue;
@@ -380,7 +395,8 @@ class ModelAccountCustomer extends Model
             }
         }
 
-        if ($extFields) {
+        //save also when cleaned up to empty to replace the broken nested value
+        if ($extFields || $priorExtFields) {
             $updateArr[] = "`ext_fields` = '" . $this->db->escape(js_encode($extFields)) . "'";
         }
 
@@ -388,6 +404,7 @@ class ModelAccountCustomer extends Model
                 SET " . implode(', ', $updateArr) . "
                 WHERE customer_id = '" . $this->customer->getId() . "'";
         $this->db->query($sql);
+        $this->cache->remove('customers');
         return true;
     }
 
@@ -403,48 +420,57 @@ class ModelAccountCustomer extends Model
         if (!$data) {
             return false;
         }
-
+        $customer_id = (int) $customer_id;
         if (!$customer_id) {
             $customer_id = $this->customer->getId();
         }
-
-        $upd = [];
-        //get only active IM drivers
-        $im_protocols = $this->im->getProtocols();
-        foreach ($im_protocols as $protocol) {
-            if (isset($data[$protocol])) {
-                $upd[$protocol] =
-                    "`" . $this->db->escape($protocol) . "` = '" . $this->db->escape($data[$protocol]) . "'";
-            }
+        
+        if (!$customer_id) {
+            return false;
         }
+
         //get all columns
         $sql = "SELECT COLUMN_NAME
                 FROM INFORMATION_SCHEMA.COLUMNS
-                WHERE TABLE_SCHEMA = '" . DB_DATABASE . "' 
+                WHERE TABLE_SCHEMA = '" . $this->db->dbName() . "'
                     AND TABLE_NAME = '" . $this->db->table("customers") . "'";
         $result = $this->db->query($sql);
-        $columns = [];
-        foreach ($result->rows as $row) {
-            $columns[] = $row['column_name'];
+        $columns = array_column($result->rows, 'COLUMN_NAME');
+
+        //NOTE: collect plain (not encrypted) values of active IM drivers which have a column in the customers table
+        $upd = [];
+        foreach ($this->im->getProtocols() as $protocol) {
+            if (isset($data[$protocol]) && in_array($protocol, $columns, true)) {
+                $upd[$protocol] = $data[$protocol];
+            }
+        }
+        if (!$upd) {
+            return true;
         }
 
-        //remove not IM data
-        $diff = array_diff($im_protocols, $columns);
-        foreach ($diff as $k) {
-            unset($data[$k]);
-        }
-
-        $key_sql = '';
         if ($this->dcrypt->active) {
-            $data = $this->dcrypt->encrypt_data($data, 'customers');
-            $key_sql = ", key_id = '" . (int) $data['key_id'] . "'";
+            //use the same key as the customer record has
+            $query_key = $this->db->query(
+                "SELECT key_id
+                 FROM " . $this->db->table("customers") . "
+                 WHERE customer_id = '" . $customer_id . "'"
+            );
+            $upd['key_id'] = (int) ($query_key->row['key_id'] ?? 0);
+            //encrypts only encrypted fields and sets actual key_id
+            $upd = $this->dcrypt->encrypt_data($upd, 'customers');
+            $upd['key_id'] = (int) $upd['key_id'];
+        }
+
+        $update = [];
+        foreach ($upd as $k => $v) {
+            $update[] = "`" . $k . "` = '" . $this->db->escape($v) . "'";
         }
 
         $sql = "UPDATE " . $this->db->table('customers') . "
-                SET " . implode(', ', $upd) . "\n"
-            . $key_sql .
-            " WHERE customer_id = '" . $customer_id . "'";
+                SET " . implode(', ', $update) . "
+                WHERE customer_id = '" . $customer_id . "'";
         $this->db->query($sql);
+        $this->cache->remove('customers');
         return true;
     }
 
@@ -457,11 +483,18 @@ class ModelAccountCustomer extends Model
         //get only active IM drivers
         $im_protocols = $this->im->getProtocols();
         $im_settings = [];
-        $sql = "SELECT *
-                FROM " . $this->db->table('customer_notifications') . "
-                WHERE customer_id = " . $this->customer->getId();
-        $result = $this->db->query($sql);
-        foreach ($result->rows as $row) {
+        $customer_id = (int) $this->customer->getId();
+        $cacheKey = 'customers.notifications.' . $customer_id;
+        $rows = $this->cache->pull($cacheKey);
+        if ($rows === false) {
+            $sql = "SELECT *
+                    FROM " . $this->db->table('customer_notifications') . "
+                    WHERE customer_id = " . $customer_id;
+            $result = $this->db->query($sql);
+            $rows = $result->rows;
+            $this->cache->push($cacheKey, $rows);
+        }
+        foreach ($rows as $row) {
             if (!in_array($row['protocol'], $im_protocols)) {
                 continue;
             }
@@ -478,7 +511,7 @@ class ModelAccountCustomer extends Model
      */
     public function saveCustomerNotificationSettings($settings)
     {
-        $customer_id = $this->customer->getId();
+        $customer_id = (int) $this->customer->getId();
         //do not save settings for guests
         if (!$customer_id) {
             return null;
@@ -512,7 +545,7 @@ class ModelAccountCustomer extends Model
                     $this->db->query($sql);
                 }
             }
-            //for newsletter subscription do changes inside the customers table
+            //for newsletter subscription do changes inside the customer's table
             //if at least one protocol enabled - set 1, otherwise - 0
             if (has_value($update['newsletter'])) {
                 $newsletter_status = 0;
@@ -524,6 +557,7 @@ class ModelAccountCustomer extends Model
                 }
                 $this->editNewsletter($newsletter_status, $customer_id);
             }
+            $this->cache->remove('customers');
         }
 
         return true;
@@ -573,6 +607,7 @@ class ModelAccountCustomer extends Model
                 ]
             );
         }
+        $this->cache->remove('customers');
     }
 
     /**
@@ -589,6 +624,7 @@ class ModelAccountCustomer extends Model
             SET newsletter = '" . (int) $newsletter . "'
             WHERE customer_id = '" . $customer_id . "'"
         );
+        $this->cache->remove('customers');
     }
 
     /**
@@ -607,9 +643,10 @@ class ModelAccountCustomer extends Model
         }
         $this->db->query(
             "UPDATE " . $this->db->table("customers") . "
-           SET status = '" . (int) $status . "'
-           WHERE customer_id = '" . $customer_id . "'"
+             SET status = '" . (int) $status . "'
+             WHERE customer_id = '" . $customer_id . "'"
         );
+        $this->cache->remove('customers');
         return true;
     }
 
@@ -628,9 +665,10 @@ class ModelAccountCustomer extends Model
         }
         $this->db->query(
             "UPDATE " . $this->db->table("customers") . "
-           SET data = '" . $this->db->escape(serialize($data)) . "'
-           WHERE customer_id = '" . $customer_id . "'"
+             SET data = '" . $this->db->escape(serialize($data)) . "'
+             WHERE customer_id = '" . $customer_id . "'"
         );
+        $this->cache->remove('customers');
         return true;
     }
 
@@ -642,15 +680,38 @@ class ModelAccountCustomer extends Model
      */
     public function getCustomer($customer_id)
     {
-        $query = $this->db->query(
-            "SELECT *
-            FROM " . $this->db->table("customers") . "
-            WHERE customer_id = '" . (int) $customer_id . "'"
-        );
-        $result_row = $this->dcrypt->decrypt_data($query->row, 'customers');
-        $result_row['data'] = unserialize($result_row['data']);
-        $result_row['ext_fields'] = json_decode($result_row['ext_fields'], true);
-        return $result_row;
+        $cacheKey = 'customers.' . $customer_id;
+        $output = $this->cache->pull($cacheKey);
+        if ($output === false) {
+            $query = $this->db->query(
+                "SELECT *
+                 FROM " . $this->db->table("customers") . "
+                 WHERE customer_id = '" . (int) $customer_id . "'"
+            );
+            $output = $this->dcrypt->decrypt_data($query->row, 'customers');
+            $output['data'] = unserialize(($output['data'] ?? ''));
+            $output['ext_fields'] = json_decode($output['ext_fields'], true);
+            $this->cache->push($cacheKey, $output);
+        }
+        return $output;
+    }
+
+    /**
+     * With data encryption the email column is encrypted and cannot be matched by a plain value,
+     * but loginname keeps the email when email is used as login.
+     * Returns an SQL fragment (starting with OR) to add into a WHERE condition, or an empty string.
+     *
+     * @param string $email
+     *
+     * @return string
+     * @throws AException
+     */
+    protected function getLoginnameAsEmailCondition($email)
+    {
+        if (!$this->dcrypt->active || $this->config->get('prevent_email_as_login')) {
+            return '';
+        }
+        return " OR `loginname` = '" . $this->db->escape($email) . "'";
     }
 
     /**
@@ -662,17 +723,28 @@ class ModelAccountCustomer extends Model
      */
     public function getTotalCustomersByEmail($email, $no_subscribers = true)
     {
-        $sql = "SELECT COUNT(*) AS total
-                FROM " . $this->db->table("customers") . "
-                WHERE LOWER(`email`) = LOWER('" . $this->db->escape($email) . "')";
-        if ($no_subscribers) {
-            $sql .= " AND customer_group_id NOT IN
+        $cacheKey = 'customers.total_by_email.' 
+            . md5(
+                var_export([func_get_args(), $this->getLoginnameAsEmailCondition($email)], true)
+            );
+        $output = $this->cache->pull($cacheKey);
+        if ($output === false) {
+            $sql = "SELECT COUNT(*) AS total
+                    FROM " . $this->db->table("customers") . "
+                    WHERE (`email` = '" . $this->db->escape($email) . "'"
+                . $this->getLoginnameAsEmailCondition($email) . ")";
+
+            if ($no_subscribers) {
+                $sql .= " AND customer_group_id NOT IN
                             (SELECT customer_group_id
                             FROM " . $this->db->table('customer_groups') . "
                             WHERE `name` = 'Newsletter Subscribers')";
+            }
+            $query = $this->db->query($sql);
+            $output = (int) $query->row['total'];
+            $this->cache->push($cacheKey, $output);
         }
-        $query = $this->db->query($sql);
-        return $query->row['total'];
+        return $output;
     }
 
     /**
@@ -700,16 +772,59 @@ class ModelAccountCustomer extends Model
      */
     public function getCustomerByEmail($email)
     {
-        //assuming that data is not encrypted. Cannot call these otherwise
-        $query = $this->db->query(
-            "SELECT *
-            FROM " . $this->db->table("customers") . "
-            WHERE LOWER(`email`) = LOWER('" . $this->db->escape($email) . "')"
-        );
-        $output = $this->dcrypt->decrypt_data($query->row, 'customers');
-        if ($output['data']) {
-            $output['data'] = unserialize($output['data']);
+        $cacheKey = 'customers.by_email.' . md5(var_export([func_get_args(), $this->getLoginnameAsEmailCondition($email)], true));
+        $output = $this->cache->pull($cacheKey);
+        if ($output === false) {
+            //assuming that data is not encrypted. Cannot call these otherwise
+            $sql = "SELECT *
+                    FROM " . $this->db->table("customers") . "
+                    WHERE (`email` = '" . $this->db->escape($email) . "'"
+                . $this->getLoginnameAsEmailCondition($email) . ")";
+            $sql .= " ORDER by status DESC, approved DESC, date_modified DESC LIMIT 1";
+            $query = $this->db->query($sql);
+            $output = $this->dcrypt->decrypt_data($query->row, 'customers');
+            if ($output['data']) {
+                $output['data'] = unserialize($output['data']);
+            }
+            $this->cache->push($cacheKey, $output);
         }
+        return $output;
+    }
+
+    /**
+     * @param $email
+     *
+     * @return array
+     * @throws AException
+     */
+    public function getSubscribersByEmail($email)
+    {
+        $cacheKey = 'customers.subscribers_by_email.' . md5(var_export([func_get_args(), $this->getLoginnameAsEmailCondition($email)], true));
+        $output = $this->cache->pull($cacheKey);
+        if ($output === false) {
+            //assuming that data is not encrypted. Cannot call these otherwise
+            $sql = "SELECT *
+                    FROM " . $this->db->table("customers") . "
+                    WHERE (`email` = '" . $this->db->escape($email) . "'"
+                . $this->getLoginnameAsEmailCondition($email) . ")";
+
+            $sql .= "
+            AND customer_group_id
+                        IN (SELECT customer_group_id
+                            FROM " . $this->db->table('customer_groups') . "
+                            WHERE `name` = 'Newsletter Subscribers')
+            ORDER by status DESC, approved DESC, date_modified DESC";
+            $query = $this->db->query($sql);
+            $output = [];
+            foreach ($query->rows as $k => $row) {
+                $output[$k] = $this->dcrypt->decrypt_data($row, 'customers');
+                if ($output[$k]['data']) {
+                    $output[$k]['data'] = unserialize($row['data']);
+                }
+            }
+            $this->cache->push($cacheKey, $output);
+        }
+
         return $output;
     }
 
@@ -721,14 +836,19 @@ class ModelAccountCustomer extends Model
      */
     public function getCustomerByLoginname($loginname)
     {
-        $query = $this->db->query(
-            "SELECT *
-            FROM " . $this->db->table("customers") . "
-            WHERE LOWER(`loginname`) = LOWER('" . $this->db->escape($loginname) . "')"
-        );
-        $output = $this->dcrypt->decrypt_data($query->row, 'customers');
-        if ($output['data']) {
-            $output['data'] = unserialize($output['data']);
+        $cacheKey = 'customers.by_loginname.' . md5(var_export(func_get_args(), true));
+        $output = $this->cache->pull($cacheKey);
+        if ($output === false) {
+            $query = $this->db->query(
+                "SELECT *
+                FROM " . $this->db->table("customers") . "
+                WHERE `loginname` = '" . $this->db->escape($loginname) . "'"
+            );
+            $output = $this->dcrypt->decrypt_data($query->row, 'customers');
+            if ($output['data']) {
+                $output['data'] = unserialize($output['data']);
+            }
+            $this->cache->push($cacheKey, $output);
         }
         return $output;
     }
@@ -760,25 +880,28 @@ class ModelAccountCustomer extends Model
      */
     public function getCustomerByLastnameAndEmail($lastname, $email)
     {
-        $query = $this->db->query(
-            "SELECT *
-            FROM " . $this->db->table("customers") . "
-            WHERE LOWER(`lastname`) = LOWER('" . $this->db->escape($lastname) . "')"
-        );
-        //validate if we have a row with matching decrypted email;
-        $result_row = [];
-        foreach ($query->rows as $result) {
-            if (strtolower($email) == strtolower($this->dcrypt->decrypt_field($result['email'], $result['key_id']))) {
-                $result_row = $result;
-                break;
+        $cacheKey = 'customers.by_lastname_email.' . md5(var_export(func_get_args(), true));
+        $output = $this->cache->pull($cacheKey);
+        if ($output === false) {
+            $query = $this->db->query(
+                "SELECT *
+                FROM " . $this->db->table("customers") . "
+                WHERE `lastname` = '" . $this->db->escape($lastname) . "'"
+            );
+            //validate if we have a row with matching decrypted email;
+            $result_row = [];
+            foreach ($query->rows as $result) {
+                $decryptedEmail = $this->dcrypt->decrypt_field($result['email'], (int)$result['key_id']);
+                if (strtolower($email) == strtolower($decryptedEmail)) {
+                    $result_row = $result;
+                    break;
+                }
             }
-        }
 
-        if (count($result_row)) {
-            return $this->dcrypt->decrypt_data($result_row, 'customers');
-        } else {
-            return [];
+            $output = count($result_row) ? $this->dcrypt->decrypt_data($result_row, 'customers') : [];
+            $this->cache->push($cacheKey, $output);
         }
+        return $output;
     }
 
     /**
@@ -792,16 +915,18 @@ class ModelAccountCustomer extends Model
         if (empty($loginname)) {
             return false;
         }
-        $query = $this->db->query(
-            "SELECT COUNT(*) AS total
-           FROM " . $this->db->table("customers") . "
-           WHERE LOWER(`loginname`) = LOWER('" . $loginname . "')"
-        );
-        if ($query->row['total'] > 0) {
-            return false;
-        } else {
-            return true;
+        $cacheKey = 'customers.total_by_loginname.' . md5(var_export(func_get_args(), true));
+        $total = $this->cache->pull($cacheKey);
+        if ($total === false) {
+            $query = $this->db->query(
+                "SELECT COUNT(*) AS total
+               FROM " . $this->db->table("customers") . "
+               WHERE `loginname` = '" . $this->db->escape($loginname) . "'"
+            );
+            $total = (int) $query->row['total'];
+            $this->cache->push($cacheKey, $total);
         }
+        return !($total > 0);
     }
 
     /**
@@ -846,11 +971,15 @@ class ModelAccountCustomer extends Model
         $form->loadFromDb('CustomerFrm');
         $telephoneField = $form->getField('telephone');
         $this->data['phone_pattern'] = $telephoneField['regexp_pattern'] ? : DEFAULT_PHONE_REGEX_PATTERN;
-        if (mb_strlen($phone) < 3 || mb_strlen($phone) > 32 || !preg_match($this->data['phone_pattern'], $phone)) {
+        $isPhoneRequired = (bool) $telephoneField['required'];
+        $hasPhone = trim($phone) !== '';
+        if (($isPhoneRequired || $hasPhone)
+            && (mb_strlen($phone) < 3 || mb_strlen($phone) > 32 || !preg_match($this->data['phone_pattern'], $phone))
+        ) {
             $this->error['telephone'] = $this->language->get('error_telephone');
         }
 
-        //check password length considering html-entities (special case for characters " > < & )
+        //check password length considering html-entities (special case for characters " > < &)
         $pass_len = mb_strlen(htmlspecialchars_decode($data['password']));
         if ($pass_len < 4 || $pass_len > 20) {
             $this->error['password'] = $this->language->get('error_password');
@@ -989,7 +1118,11 @@ class ModelAccountCustomer extends Model
         $form->loadFromDb('CustomerFrm');
         $telephoneField = $form->getField('telephone');
         $this->data['phone_pattern'] = $telephoneField['regexp_pattern'] ? : DEFAULT_PHONE_REGEX_PATTERN;
-        if (mb_strlen($phone) < 3 || mb_strlen($phone) > 32 || !preg_match($this->data['phone_pattern'], $phone)) {
+        $isPhoneRequired = (bool) $telephoneField['required'];
+        $hasPhone = trim($phone) !== '';
+        if (($isPhoneRequired || $hasPhone)
+            && (mb_strlen($phone) < 3 || mb_strlen($phone) > 32 || !preg_match($this->data['phone_pattern'], $phone))
+        ) {
             $this->error['telephone'] = $this->language->get('error_telephone');
         }
 
@@ -1049,15 +1182,7 @@ class ModelAccountCustomer extends Model
         }
 
         $query = $this->db->query(
-            "SELECT 
-                    t.customer_transaction_id,
-                    t.order_id,
-                    t.section,
-                    t.credit,
-                    t.debit,
-                    t.transaction_type,
-                    t.description,
-                    t.date_added
+            "SELECT t.*
             FROM `" . $this->db->table("customer_transactions") . "` t
             WHERE customer_id = '" . $this->customer->getId() . "'
             ORDER BY t.date_added DESC
@@ -1067,6 +1192,10 @@ class ModelAccountCustomer extends Model
         return $query->rows;
     }
 
+    /**
+     * @return int
+     * @throws AException
+     */
     public function getSubscribersCustomerGroupId()
     {
         $query = $this->db->query(
@@ -1077,7 +1206,7 @@ class ModelAccountCustomer extends Model
         );
         return !$query->row['customer_group_id']
             ? (int) $this->config->get('config_customer_group_id')
-            : $query->row['customer_group_id'];
+            : (int) $query->row['customer_group_id'];
     }
 
     /**
@@ -1098,9 +1227,9 @@ class ModelAccountCustomer extends Model
         $languageId = $this->language->getLanguageID();
 
         if ($activated) {
-            $template = 'storefront_welcome_email_activated';
+            $this->data['mail_template_text_id'] = 'storefront_welcome_email_activated';
         } else {
-            $template = 'storefront_welcome_email_approval';
+            $this->data['mail_template_text_id'] = 'storefront_welcome_email_approval';
         }
 
         $this->data['mail_template_data']['login_url'] = $login_url;
@@ -1119,14 +1248,14 @@ class ModelAccountCustomer extends Model
         $this->data['mail_template_data']['config_mail_logo'] = $mailLogo;
 
         $this->data['mail_template_data']['store_name'] = $this->config->get('store_name');
-        $this->data['mail_template_data']['store_url'] =
-            $this->config->get('config_url') . $this->config->get('seo_prefix');
+        $this->data['mail_template_data']['store_url'] = $this->config->get('config_url')
+            . $this->config->get('seo_prefix');
         $this->data['mail_template_data']['text_project_label'] = project_base();
 
         //allow changing email data from extensions
         $this->extensions->hk_ProcessData($this, 'sf_account_welcome_mail');
 
-        $this->_send_email($email, $template, $this->data['mail_template_data']);
+        $this->_send_email($email, $this->data['mail_template_text_id'], $this->data['mail_template_data']);
 
         return true;
     }
@@ -1146,7 +1275,7 @@ class ModelAccountCustomer extends Model
         $customer_data = $this->getCustomer($customer_id);
 
         //encrypt token and data
-        $enc = new AEncryption($this->config->get('encryption_key'));
+        $enc = new AEncryption((string)$this->config->get('encryption_key'));
         $code = genToken();
         //store activation code
         $customer_data['data']['email_activation'] = $code;
@@ -1164,7 +1293,6 @@ class ModelAccountCustomer extends Model
             ? : $this->config->get('config_mail_logo');
         $mailLogo = $mailLogo ? : $this->config->get('config_logo_' . $languageId);
         $mailLogo = $mailLogo ? : $this->config->get('config_logo');
-
         if ($mailLogo) {
             $result = getMailLogoDetails($mailLogo);
             $this->data['mail_template_data']['logo_uri'] = $result['uri'];
@@ -1172,28 +1300,25 @@ class ModelAccountCustomer extends Model
         }
 
         $this->data['mail_template_data']['config_mail_logo'] = $mailLogo;
-
         $this->data['mail_template_data']['store_name'] = $this->config->get('store_name');
-        $this->data['mail_template_data']['store_url'] =
-            $this->config->get('config_url') . $this->config->get('seo_prefix');
+        $this->data['mail_template_data']['store_url'] = $this->config->get('config_url')
+            . $this->config->get('seo_prefix');
         $this->data['mail_template_data']['text_project_label'] = project_base();
 
         //allow changing email data from extensions
         $this->extensions->hk_ProcessData($this, 'sf_account_activation_mail');
-
         $this->_send_email($customer_data['email'], 'storefront_send_activate_link', $this->data['mail_template_data']);
-
         return true;
     }
 
     /**
      * @param string $email
-     * @param string $template
+     * @param string $templateTxtId
      * @param array $data
      *
      * @throws AException|TransportExceptionInterface
      */
-    protected function _send_email($email, $template, $data)
+    protected function _send_email(string $email, string $templateTxtId, array $data)
     {
         $mail = new AMail($this->config);
         $mail->setTo($email);
@@ -1201,7 +1326,7 @@ class ModelAccountCustomer extends Model
         $mail->setReplyTo($this->config->get('store_main_email'));
         $mail->setSender($this->config->get('store_name'));
 
-        $mail->setTemplate($template, $data);
+        $mail->setTemplate($templateTxtId, $data);
 
         if (is_file(DIR_RESOURCE . $data['config_mail_logo'])) {
             $mail->addAttachment(

@@ -145,6 +145,7 @@ class ModelToolMigration extends Model
             if (!$this->migrateCustomers()) {
                 return $this->logger;
             }
+            $this->cache->remove('customers');
         }
 
         if ($this->session->data['migration']['migrate_products']) {
@@ -238,7 +239,8 @@ class ModelToolMigration extends Model
             'product_to_category',
             'url_alias',
             'product_special',
-            'product_discount'
+            'product_discount',
+            'customers'
         ]);
     }
 
@@ -561,9 +563,9 @@ class ModelToolMigration extends Model
             // add seo keyword
             if ($this->config->get('enable_seo_url')) {
                 if (!$data['seo_keyword']) {
-                    $seo_key = SEOEncode($data['name'], 'product_id', $product_id);
+                    $seo_key = SEOEncode((string)$data['name'], 'product_id', $product_id);
                 } else {
-                    $seo_key = SEOEncode($data['seo_keyword'], 'product_id', $product_id);
+                    $seo_key = SEOEncode((string)$data['seo_keyword'], 'product_id', $product_id);
                 }
                 $this->language->replaceDescriptions(
                     'url_aliases',

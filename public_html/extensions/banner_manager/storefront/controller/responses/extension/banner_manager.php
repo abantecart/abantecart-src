@@ -1,34 +1,29 @@
-<?php
+<?php 
 /*
  *   $Id$
  *
  *   AbanteCart, Ideal OpenSource Ecommerce Solution
  *   http://www.AbanteCart.com
  *
- *   Copyright © 2011-2024 Belavier Commerce LLC
+ *   Copyright © 2011-2026 Belavier Commerce LLC
  *
  *   This source file is subject to Open Software License (OSL 3.0)
- *   License details is bundled with this package in the file LICENSE.txt.
+ *   License details are bundled with this package in the file LICENSE.txt.
  *   It is also available at this URL:
  *   <http://www.opensource.org/licenses/OSL-3.0>
  *
  *  UPGRADE NOTE:
  *    Do not edit or add to this file if you wish to upgrade AbanteCart to newer
  *    versions in the future. If you wish to customize AbanteCart for your
- *    needs please refer to http://www.AbanteCart.com for more information.
+ *    needs, please refer to http://www.AbanteCart.com for more information.
  */
+/** @noinspection PhpMultipleClassDeclarationsInspection */
 if (!defined('DIR_CORE')) {
     header('Location: static_pages/');
 }
 
-/**
- * Class ControllerResponsesExtensionBannerManager
- *
- * @property ModelExtensionBannerManager $model_extension_banner_manager
- */
 class ControllerResponsesExtensionBannerManager extends AController
 {
-    public $data = array();
 
     public function main()
     {
@@ -41,11 +36,12 @@ class ControllerResponsesExtensionBannerManager extends AController
         $type = (int)$this->request->get['type'];
 
         if ($banner_id) {
-            $this->loadModel('extension/banner_manager');
-            $this->model_extension_banner_manager->writeBannerStat($banner_id, $type);
+            /** @var ModelExtensionBannerManager $mdl */
+            $mdl = $this->loadModel('extension/banner_manager');
+            $mdl->writeBannerStat($banner_id, $type);
         }
 
-        $output = array();
+        $output = [];
         $output['success'] = 'OK';
         //update controller data
         $this->extensions->hk_UpdateData($this, __FUNCTION__);
@@ -66,13 +62,14 @@ class ControllerResponsesExtensionBannerManager extends AController
         $url = INDEX_FILE;
         //register click
         if ($banner_id) {
-            $this->loadModel('extension/banner_manager');
-            $banner = $this->model_extension_banner_manager->getBanner($banner_id, '');
+            /** @var ModelExtensionBannerManager $mdl */
+            $mdl = $this->loadModel('extension/banner_manager');
+            $banner = $mdl->getBanner($banner_id);
             $url = $banner['target_url'];
             if (empty($url) || $url[0] == '#') {
                 $url = INDEX_FILE.$url;
             }
-            $this->model_extension_banner_manager->writeBannerStat($banner_id, 2);
+            $mdl->writeBannerStat($banner_id, 2);
         }
         redirect($url);
 

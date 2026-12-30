@@ -5,7 +5,7 @@
  *   AbanteCart, Ideal OpenSource Ecommerce Solution
  *   http://www.AbanteCart.com
  *
- *   Copyright © 2011-2025 Belavier Commerce LLC
+ *   Copyright © 2011-2026 Belavier Commerce LLC
  *
  *   This source file is subject to Open Software License (OSL 3.0)
  *   License details are bundled with this package in the file LICENSE.txt.
@@ -306,7 +306,7 @@ class ControllerPagesExtensionExtensions extends AController
         //init controller data
         $this->extensions->hk_InitData($this, __FUNCTION__);
 
-        $extension = $this->request->get['extension'];
+        $extension = (string)$this->request->get['extension'];
 
         if (!$extension) {
             redirect($this->html->getSecureURL('extension/extensions'));
@@ -337,7 +337,7 @@ class ControllerPagesExtensionExtensions extends AController
 
         $store_id = (int)$this->session->data['current_store_id'];
         if ($this->request->get_or_post('store_id')) {
-            $store_id = $this->request->get_or_post('store_id');
+            $store_id = (int)$this->request->get_or_post('store_id');
         }
 
         $ext = new ExtensionUtils($extension, $store_id);
@@ -414,7 +414,7 @@ class ControllerPagesExtensionExtensions extends AController
                     $new_text_key = str_replace($extension . '_', 'text_', $data['name']);
                     $note_text = $this->language->get($new_text_key, 'extension/extensions');
                     //add length and weight units to fields descriptions
-                    if (is_int(strpos($data['name'], '_volume'))) {
+                    if (str_contains($data['name'], '_volume')) {
                         /** @var ModelLocalisationLengthClass $mdl */
                         $mdl = $this->load->model('localisation/length_class');
                         $lengthClass = $mdl->getLengthClassDescriptionByUnit($this->config->get('config_length_class'));
@@ -422,7 +422,7 @@ class ControllerPagesExtensionExtensions extends AController
                             $note_text = sprintf($note_text, $lengthClass['title']);
                         }
                     }
-                    if (is_int(strpos($data['name'], '_weight'))) {
+                    if (str_contains($data['name'], '_weight')) {
                         /** @var ModelLocalisationWeightClass $mdl */
                         $mdl = $this->load->model('localisation/weight_class');
                         $weightClass = $mdl->getWeightClassDescriptionByUnit($this->config->get('config_weight_class'));
@@ -455,6 +455,44 @@ class ControllerPagesExtensionExtensions extends AController
             switch ($data['type']) {
                 case 'selectbox':
                 case 'multiselectbox':
+                    if($item['ajax_url']->rt){
+                        $data['sortable'] = (bool)$item['ajax_url'];
+                        $data['ajax_url'] = $this->html->getSecureURL(
+                            (string)$item['ajax_url']->rt,
+                            (string)$item['ajax_url']->query_string
+                        );
+                        if($item['preview_model'] && (string)$item['preview_model']->rt && $data['value']){
+                            //force loading of models even before the extension is enabled
+                            $model = $this->loadModel((string)$item['preview_model']->rt, 'force');
+                            $method_name = (string)$item['preview_model']->method;
+                            $defaultOptionSet = array_combine((array)$data['value'], (array)$data['value']);
+                            if (method_exists($model, $method_name)) {
+                                try{
+                                    $modelArgs = [];
+                                    foreach($item['preview_model']->method->attributes() as $n=>$v) {
+                                        $modelArgs[(string) $n] = (string) $v;
+                                    }
+                                    /** @see  \ModelCatalogProduct::getPreviewProductList() as example */
+                                    $res = call_user_func(
+                                        [$model, $method_name],
+                                        $data['value'],
+                                        array_merge( ['store_id' => $store_id ], $modelArgs )
+                                    );
+                                    if ($res) {
+                                        $item['options'] = $res;
+                                    }
+                                }catch (Throwable $e){
+                                    $this->log->write($e->getMessage().PHP_EOL.$e->getTraceAsString());
+                                    $item['options'] = $defaultOptionSet;
+                                }
+                            }else{
+                                $item['options'] = $defaultOptionSet;
+                            }
+                        }else {
+                            $item['options'] = $defaultOptionSet;
+                        }
+                        $data['placeholder'] = $this->language->get('text_select_from_lookup');
+                    }
                 case 'checkboxgroup':
                     // if options need to extract from db
                     $data['options'] = $item['options'];
@@ -463,16 +501,20 @@ class ControllerPagesExtensionExtensions extends AController
                         $model = $this->loadModel($item['model_rt'], 'force');
                         $method_name = $item['method'];
                         if (method_exists($model, $method_name)) {
-                            $res = call_user_func([$model, $method_name]);
-                            if ($res) {
-                                $field1 = $item['field1'];
-                                $field2 = $item['field2'];
-                                foreach ($res as $opt) {
-                                    if ($item['allowed'] && !in_array($opt[$field1], $item['allowed'])) {
-                                        continue;
+                            try {
+                                $res = call_user_func([$model, $method_name]);
+                                if ($res) {
+                                    $field1 = $item['field1'];
+                                    $field2 = $item['field2'];
+                                    foreach ($res as $opt) {
+                                        if ($item['allowed'] && !in_array($opt[$field1], $item['allowed'])) {
+                                            continue;
+                                        }
+                                        $data['options'][$opt[$field1]] = $opt[$field2];
                                     }
-                                    $data['options'][$opt[$field1]] = $opt[$field2];
                                 }
+                            }catch (Throwable $e){
+                                $this->log->write($e->getMessage().PHP_EOL.$e->getTraceAsString());
                             }
                         }
                     }
@@ -550,26 +592,18 @@ class ControllerPagesExtensionExtensions extends AController
             $html = '';
             //if template processes differently
             if (has_value((string)$data['template'])) {
-                //build path to the template directory.
-                $dir_template = DIR_EXT
-                    . $extension
-                    . DIR_EXT_ADMIN
-                    . DIR_EXT_TEMPLATE
-                    . $this->config->get('admin_template')
-                    . DS . "template" . DS
-                    . $data['template'];
                 //validate template and report issue
-                if (!file_exists($dir_template)) {
+                if (!$this->view->isTemplateExists($data['template'])) {
                     $warning = new AWarning(
                         $this->language->getAndReplace(
                             'error_could_not_load_override',
-                            replaces: [$dir_template, $extension]
+                            replaces: [$data['template'], $extension]
                         )
                     );
                     $warning->toLog()->toDebug();
                 } else {
                     $this->view->batchAssign($data);
-                    $html = $this->view->fetch($dir_template);
+                    $html = $this->view->fetch($data['template']);
                 }
             } else {
                 $html = $form->getFieldHtml($data);
@@ -614,7 +648,7 @@ class ControllerPagesExtensionExtensions extends AController
             $this->extension_manager->editSetting($extension, $save_data);
             $this->cache->remove('settings');
             $this->session->data['success'] = $this->language->get('text_save_success');
-            $this->extensions->hk_ProcessData($this, __FUNCTION__);
+            $this->extensions->hk_ProcessData($this, __FUNCTION__, [$save_data]);
             redirect($this->data['target_url']);
         }
 

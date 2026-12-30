@@ -1,23 +1,23 @@
 <?php
 
-/*------------------------------------------------------------------------------
-  $Id$
-
-  AbanteCart, Ideal OpenSource Ecommerce Solution
-  http://www.AbanteCart.com
-
-  Copyright © 2011-2021 Belavier Commerce LLC
-
-  This source file is subject to Open Software License (OSL 3.0)
-  License details is bundled with this package in the file LICENSE.txt.
-  It is also available at this URL:
-  <http://www.opensource.org/licenses/OSL-3.0>
-
- UPGRADE NOTE:
-   Do not edit or add to this file if you wish to upgrade AbanteCart to newer
-   versions in the future. If you wish to customize AbanteCart for your
-   needs please refer to http://www.AbanteCart.com for more information.
-------------------------------------------------------------------------------*/
+/*
+ *   $Id$
+ *
+ *   AbanteCart, Ideal OpenSource Ecommerce Solution
+ *   http://www.AbanteCart.com
+ *
+ *   Copyright © 2011-2026 Belavier Commerce LLC
+ *
+ *   This source file is subject to Open Software License (OSL 3.0)
+ *   License details are bundled with this package in the file LICENSE.txt.
+ *   It is also available at this URL:
+ *   <http://www.opensource.org/licenses/OSL-3.0>
+ *
+ *  UPGRADE NOTE:
+ *    Do not edit or add to this file if you wish to upgrade AbanteCart to newer
+ *    versions in the future. If you wish to customize AbanteCart for your
+ *    needs, please refer to http://www.AbanteCart.com for more information.
+ */
 if (!defined('DIR_CORE') || !IS_ADMIN) {
     header('Location: static_pages/');
 }
@@ -26,46 +26,46 @@ class ControllerResponsesListingGridTotal extends AController
 {
     public function main()
     {
+
         //init controller data
         $this->extensions->hk_InitData($this, __FUNCTION__);
-
+        
         $this->loadLanguage('extension/total');
-
-        $page = $this->request->post['page']; // get the requested page
-        if ((int)$page < 0) {
-            $page = 0;
-        }
-        $limit = $this->request->post['rows']; // get how many rows we want to have into the grid
+        /** @var ModelSettingSetting $sMdl */
+        $sMdl = $this->loadModel('setting/setting');
+        $page = (int)$this->request->post['page'] ?: 1;
+        $limit = (int)$this->request->post['rows'] ?: 20; // get how many rows we want to have into the grid
         $sidx = $this->request->post['sidx']; // get index row - i.e. user click to sort
         $sord = $this->request->post['sord']; // get the direction
+        $storeId = (int)$this->session->data['current_store_id'];
 
-        $this->loadModel('setting/extension');
-        $ext = $this->extensions->getExtensionsList(['filter' => 'total']);
-        $extensions = [];
+        $ext = $this->extensions->getExtensionsList(
+            [
+                'filter' => 'total',
+                'store_id' => $storeId
+            ]
+        );
+        $extensions = $settings = [];
         if ($ext->rows) {
             foreach ($ext->rows as $row) {
+                $extensionTextId = $row['key'];
+                $settings[$extensionTextId] = $sMdl->getSetting($extensionTextId, $storeId);
                 $language_rt = $config_controller = '';
                 // for total-extensions inside engine
-                if (is_file(DIR_APP_SECTION . 'controller' . DS . 'pages' . DS . 'total' . DS . $row['key'] . '.php')) {
-                    $config_controller = $language_rt = 'total/' . $row['key'];
+                $cPath = 'controller' . DS . 'pages' . DS . 'total' . DS . $extensionTextId . '.php';
+                if (is_file(DIR_APP_SECTION . $cPath)) {
+                    $config_controller = $language_rt = 'total/' . $extensionTextId;
                 } else {
                     // looking for config controller into parent extension.
                     //That Controller must to have filename equal child extension text id
-                    $parents = $this->extension_manager->getParentsExtensionTextId($row['key']);
+                    $parents = $this->extension_manager->getParentsExtensionTextId($extensionTextId);
                     if ($parents) {
                         foreach ($parents as $parent) {
                             if (!$parent['status']) {
                                 continue;
                             }
-                            if (is_file(
-                                DIR_EXT . $parent['key'] . DS
-                                . 'admin' . DS
-                                . 'controller' . DS
-                                . 'pages' . DS
-                                . 'total' . DS
-                                . $row['key'] . '.php')
-                            ) {
-                                $config_controller = 'total/' . $row['key'];
+                            if (is_file(DIR_EXT . $parent['key'] . DS . 'admin' . DS . $cPath)) {
+                                $config_controller = 'total/' . $extensionTextId;
                                 $language_rt = $parent['key'] . '/' . $parent['key'];
                                 break;
                             }
@@ -73,8 +73,8 @@ class ControllerResponsesListingGridTotal extends AController
                     }
                 }
                 if ($config_controller) {
-                    $extensions[$row['key']] = [
-                        'extension_txt_id'  => $row['key'],
+                    $extensions[$extensionTextId] = [
+                        'extension_txt_id'  => $extensionTextId,
                         'config_controller' => $config_controller,
                         'language_rt'       => $language_rt,
                     ];
@@ -88,6 +88,7 @@ class ControllerResponsesListingGridTotal extends AController
             foreach ($files as $file) {
                 $id = basename($file, '.php');
                 if (!array_key_exists($id, $extensions)) {
+                    $settings[$id] = $sMdl->getSetting($id, $storeId);
                     $extensions[$id] = [
                         'extension_txt_id'  => $id,
                         'config_controller' => 'total/' . $id,
@@ -103,31 +104,33 @@ class ControllerResponsesListingGridTotal extends AController
                 'balance' => 999,
                 'total'   => 1000
             ];
+            
             foreach ($extensions as $extension) {
+                $extensionTextId = $extension['extension_txt_id'];
                 $this->loadLanguage($extension['language_rt']);
-                if (in_array($extension['extension_txt_id'], array_keys($readOnly))) {
-                    $sort_order = $calc_order = $readOnly[$extension['extension_txt_id']];
+                if (in_array($extensionTextId, array_keys($readOnly))) {
+                    $sort_order = $calc_order = $readOnly[$extensionTextId];
                     $readonly = true;
-                    if ((int)$this->config->get($extension['extension_txt_id'] . '_sort_order') != $sort_order) {
-                        $this->loadModel('setting/setting');
-                        $this->model_setting_setting->editSetting(
-                            $extension['extension_txt_id'],
+                    if (($settings[$extensionTextId][$extensionTextId . '_sort_order'] ?? null) != $sort_order) {
+                        $sMdl->editSetting(
+                            $extensionTextId,
                             [
-                                $extension['extension_txt_id'] . '_sort_order'        => $sort_order,
-                                $extension['extension_txt_id'] . '_calculation_order' => $sort_order
-                            ]
+                                $extensionTextId . '_sort_order'        => $sort_order,
+                                $extensionTextId . '_calculation_order' => $sort_order
+                            ],
+                            $storeId
                         );
                     }
                 } else {
-                    $sort_order = (int)$this->config->get($extension['extension_txt_id'] . '_sort_order');
-                    $calc_order = (int)$this->config->get($extension['extension_txt_id'] . '_calculation_order');
+                    $sort_order = (int)($settings[$extensionTextId][$extensionTextId . '_sort_order'] ?? 0);
+                    $calc_order = (int)($settings[$extensionTextId][$extensionTextId . '_calculation_order'] ?? 0);
                     $readonly = false;
                 }
 
                 $items[] = [
-                    'id'                => $extension['extension_txt_id'],
+                    'id'                => $extensionTextId,
                     'name'              => $this->language->get('total_name'),
-                    'status'            => $this->config->get($extension['extension_txt_id'] . '_status'),
+                    'status'            => (int)($settings[$extensionTextId][$extensionTextId . '_status'] ?? 0),
                     'sort_order'        => $sort_order,
                     'calculation_order' => $calc_order,
                     'action'            => $this->html->getSecureURL($extension['config_controller']),
@@ -181,7 +184,7 @@ class ControllerResponsesListingGridTotal extends AController
         $response->userdata->rt = [];
         $response->userdata->classes = [];
 
-        $results = array_slice($items, ($page - 1) * -$limit, $limit);
+        $results = array_slice($items, ($page - 1) * $limit, $limit);
 
         $i = 0;
         foreach ($results as $result) {
@@ -241,13 +244,21 @@ class ControllerResponsesListingGridTotal extends AController
     {
         //init controller data
         $this->extensions->hk_InitData($this, __FUNCTION__);
-
+        $storeId = (int)$this->session->data['current_store_id'];
         $this->loadLanguage('extension/total');
         $ids = [];
         if (isset($this->request->get['id'])) {
-            $ids[] = $this->request->get['id'];
+            $ids[] = preformatTextID((string)$this->request->get['id']);
         } else {
-            $ids = array_keys($this->request->post);
+            $ids = array_filter(
+                array_map(
+                    fn($k) => preformatTextID((string)$k),
+                    array_keys($this->request->post)
+                )
+            );
+        }
+        if (!$ids) {
+            return;
         }
 
         if (!$this->user->canModify('listing_grid/total')) {
@@ -255,11 +266,10 @@ class ControllerResponsesListingGridTotal extends AController
             $error->toJSONResponse(
                 'NO_PERMISSIONS_402',
                 [
-                    'error_text'  => sprintf($this->language->get('error_permission_modify'), 'listing_grid/total'),
+                    'error_text'  => $this->language->getAndReplace('error_permission_modify', replaces: 'listing_grid/total'),
                     'reset_value' => true,
                 ]
             );
-            return;
         }
         foreach ($ids as $id) {
             if (!$this->user->canModify('total/' . $id)) {
@@ -267,23 +277,27 @@ class ControllerResponsesListingGridTotal extends AController
                 $error->toJSONResponse(
                     'NO_PERMISSIONS_402',
                     [
-                        'error_text'  => sprintf($this->language->get('error_permission_modify'), 'total/' . $id),
+                        'error_text'  => $this->language->getAndReplace('error_permission_modify', replaces: 'total/' . $id),
                         'reset_value' => true,
                     ]
                 );
-                return;
             }
         }
 
-        $this->loadModel('setting/setting');
+        /** @var ModelSettingSetting $mdl */
+        $mdl = $this->loadModel('setting/setting');
 
         if (isset($this->request->get['id'])) {
             //request sent from edit form. ID in url
-            $this->model_setting_setting->editSetting($this->request->get['id'], $this->request->post);
+            $mdl->editSetting(current($ids), $this->request->post, $storeId);
         } else {
             //request sent from jGrid. ID is key of array
             foreach ($this->request->post as $group => $values) {
-                $this->model_setting_setting->editSetting($group, $values);
+                $group = preformatTextID((string)$group);
+                if (!$group || !is_array($values)) {
+                    continue;
+                }
+                $mdl->editSetting($group, $values, $storeId);
             }
         }
 

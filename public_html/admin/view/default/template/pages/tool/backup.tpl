@@ -63,6 +63,7 @@
 	</form>
 
 
+	<?php if ($can_restore) { ?>
 	<?php echo $restoreform['form_open']; ?>
 	<div class="panel-body panel-body-nopadding tab-content col-xs-12">
 		<label class="h4 heading"><?php echo $tab_restore; ?></label>
@@ -89,6 +90,7 @@
 		</div>
 	</div>
 	</form>
+	<?php } ?>
 
 	<?php echo $xmlform['form_open']; ?>
 	<div class="panel-body panel-body-nopadding tab-content col-xs-12">

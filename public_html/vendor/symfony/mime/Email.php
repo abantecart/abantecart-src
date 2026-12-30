@@ -469,19 +469,21 @@ class Email extends Message
             $htmlPart = new TextPart($html, $this->htmlCharset, 'html');
             $html = $htmlPart->getBody();
 
+            // (*SKIP) resumes at the end of a tag that has no reference, instead of scanning the tag again from each tag opener inside it
             $regexes = [
-                '<img\s+[^>]*src\s*=\s*(?:([\'"])cid:(.+?)\\1|cid:([^>\s]+))',
-                '<\w+\s+[^>]*background\s*=\s*(?:([\'"])cid:(.+?)\\1|cid:([^>\s]+))',
+                '<img\s++(?:[^>]*src\s*=\s*(?:([\'"])cid:(.+?)\\1|cid:([^>\s]+))|[^>]*+(*SKIP)(*F))',
+                '<\w+\s++(?:[^>]*background\s*=\s*(?:([\'"])cid:(.+?)\\1|cid:([^>\s]+))|[^>]*+(*SKIP)(*F))',
             ];
             $tmpMatches = [];
             foreach ($regexes as $regex) {
                 preg_match_all('/'.$regex.'/i', $html, $tmpMatches);
                 $names = array_merge($names, $tmpMatches[2], $tmpMatches[3]);
             }
-            $names = array_filter(array_unique($names));
+            $names = array_filter(array_unique($names), 'strlen');
         }
 
         $otherParts = $relatedParts = [];
+        $cidReplacements = [];
         foreach ($this->attachments as $part) {
             foreach ($names as $name) {
                 if ($name !== $part->getName() && (!$part->hasContentId() || $name !== $part->getContentId())) {
@@ -491,16 +493,19 @@ class Email extends Message
                     continue 2;
                 }
 
-                if ($name !== $part->getContentId()) {
-                    $html = str_replace('cid:'.$name, 'cid:'.$part->getContentId(), $html);
-                }
+                $cidReplacements['cid:'.$name] = 'cid:'.$part->getContentId();
                 $relatedParts[$name] = $part;
-                $part->setName($part->getContentId())->asInline();
+                $part->setName($part->getName() ?? $part->getContentId())->asInline();
 
                 continue 2;
             }
 
             $otherParts[] = $part;
+        }
+        if ($cidReplacements) {
+            // all references are replaced at once as strtr() matches the longest name first and
+            // never replaces inside already substituted text, unlike successive str_replace() calls
+            $html = strtr($html, $cidReplacements);
         }
         if (null !== $htmlPart) {
             $htmlPart = new TextPart($html, $this->htmlCharset, 'html');
@@ -569,6 +574,10 @@ class Email extends Message
      */
     public function __unserialize(array $data): void
     {
+        if (!\is_string($data[1] ?? '') || !\is_string($data[3] ?? '')) {
+            throw new \BadMethodCallException('Cannot unserialize '.self::class);
+        }
+
         [$this->text, $this->textCharset, $this->html, $this->htmlCharset, $this->attachments, $parentData] = $data;
 
         parent::__unserialize($parentData);

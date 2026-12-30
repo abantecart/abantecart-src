@@ -4,11 +4,12 @@
 
 namespace Composer\Autoload;
 
-class ComposerStaticInitaf5ee0f8c31b4044da5d9e679c019c09
+class ComposerStaticInit13b52d3c5d2f6839b76b528ddcbe556b
 {
     public static $files = array (
         '6e3fae29631ef280660b3cdad06f25a8' => __DIR__ . '/..' . '/symfony/deprecation-contracts/function.php',
         '0e6d7bf4a5811bfa5cf40c5ccd6fae6a' => __DIR__ . '/..' . '/symfony/polyfill-mbstring/bootstrap.php',
+        '662a729f963d39afe703c9d9b7ab4a8c' => __DIR__ . '/..' . '/symfony/polyfill-php83/bootstrap.php',
     );
 
     public static $prefixLengthsPsr4 = array (
@@ -22,6 +23,7 @@ class ComposerStaticInitaf5ee0f8c31b4044da5d9e679c019c09
         ),
         'S' => 
         array (
+            'Symfony\\Polyfill\\Php83\\' => 23,
             'Symfony\\Polyfill\\Mbstring\\' => 26,
             'Symfony\\Component\\HttpFoundation\\' => 33,
         ),
@@ -45,6 +47,10 @@ class ComposerStaticInitaf5ee0f8c31b4044da5d9e679c019c09
         'Unirest\\' => 
         array (
             0 => __DIR__ . '/..' . '/apimatic/unirest-php/src',
+        ),
+        'Symfony\\Polyfill\\Php83\\' => 
+        array (
+            0 => __DIR__ . '/..' . '/symfony/polyfill-php83',
         ),
         'Symfony\\Polyfill\\Mbstring\\' => 
         array (
@@ -84,15 +90,26 @@ class ComposerStaticInitaf5ee0f8c31b4044da5d9e679c019c09
 
     public static $classMap = array (
         'Composer\\InstalledVersions' => __DIR__ . '/..' . '/composer/InstalledVersions.php',
+        'DateError' => __DIR__ . '/..' . '/symfony/polyfill-php83/Resources/stubs/DateError.php',
+        'DateException' => __DIR__ . '/..' . '/symfony/polyfill-php83/Resources/stubs/DateException.php',
+        'DateInvalidOperationException' => __DIR__ . '/..' . '/symfony/polyfill-php83/Resources/stubs/DateInvalidOperationException.php',
+        'DateInvalidTimeZoneException' => __DIR__ . '/..' . '/symfony/polyfill-php83/Resources/stubs/DateInvalidTimeZoneException.php',
+        'DateMalformedIntervalStringException' => __DIR__ . '/..' . '/symfony/polyfill-php83/Resources/stubs/DateMalformedIntervalStringException.php',
+        'DateMalformedPeriodStringException' => __DIR__ . '/..' . '/symfony/polyfill-php83/Resources/stubs/DateMalformedPeriodStringException.php',
+        'DateMalformedStringException' => __DIR__ . '/..' . '/symfony/polyfill-php83/Resources/stubs/DateMalformedStringException.php',
+        'DateObjectError' => __DIR__ . '/..' . '/symfony/polyfill-php83/Resources/stubs/DateObjectError.php',
+        'DateRangeError' => __DIR__ . '/..' . '/symfony/polyfill-php83/Resources/stubs/DateRangeError.php',
+        'Override' => __DIR__ . '/..' . '/symfony/polyfill-php83/Resources/stubs/Override.php',
+        'SQLite3Exception' => __DIR__ . '/..' . '/symfony/polyfill-php83/Resources/stubs/SQLite3Exception.php',
     );
 
     public static function getInitializer(ClassLoader $loader)
     {
         return \Closure::bind(function () use ($loader) {
-            $loader->prefixLengthsPsr4 = ComposerStaticInitaf5ee0f8c31b4044da5d9e679c019c09::$prefixLengthsPsr4;
-            $loader->prefixDirsPsr4 = ComposerStaticInitaf5ee0f8c31b4044da5d9e679c019c09::$prefixDirsPsr4;
-            $loader->prefixesPsr0 = ComposerStaticInitaf5ee0f8c31b4044da5d9e679c019c09::$prefixesPsr0;
-            $loader->classMap = ComposerStaticInitaf5ee0f8c31b4044da5d9e679c019c09::$classMap;
+            $loader->prefixLengthsPsr4 = ComposerStaticInit13b52d3c5d2f6839b76b528ddcbe556b::$prefixLengthsPsr4;
+            $loader->prefixDirsPsr4 = ComposerStaticInit13b52d3c5d2f6839b76b528ddcbe556b::$prefixDirsPsr4;
+            $loader->prefixesPsr0 = ComposerStaticInit13b52d3c5d2f6839b76b528ddcbe556b::$prefixesPsr0;
+            $loader->classMap = ComposerStaticInit13b52d3c5d2f6839b76b528ddcbe556b::$classMap;
 
         }, null, ClassLoader::class);
     }

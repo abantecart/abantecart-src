@@ -1,6 +1,4 @@
 <?php
-/** @noinspection PhpMultipleClassDeclarationsInspection */
-
 /*
  *   $Id$
  *
@@ -20,6 +18,7 @@
  *    needs, please refer to http://www.AbanteCart.com for more information.
  */
 
+/** @noinspection PhpMultipleClassDeclarationsInspection */
 /** @noinspection PhpUndefinedClassInspection */
 
 if (!defined('DIR_CORE')) {
@@ -194,9 +193,9 @@ class APromotion
         }
 
         $query = $this->db->query(
-            "SELECT CASE WHEN rd.price_prefix='%' 
+            "SELECT CASE WHEN rd.price_prefix = '%' 
                         THEN p.price - (rd.price * (p.price/100))
-                    WHEN rd.price_prefix='Δ' 
+                    WHEN rd.price_prefix = 'Δ' 
                         THEN p.price - rd.price
                     ELSE rd.price END AS discount_price
             FROM " . $this->db->table("product_discounts") . " rd
@@ -205,8 +204,8 @@ class APromotion
             WHERE rd.product_id = '" . (int) $product_id . "'
                 AND rd.customer_group_id = '" . $customer_group_id . "'
                 AND rd.quantity = '1'
-                AND ((rd.date_start = '0000-00-00' OR rd.date_start < NOW())
-                AND (rd.date_end = '0000-00-00' OR rd.date_end > NOW()))
+                AND COALESCE(rd.date_start, '1970-01-01') < NOW()
+                AND COALESCE(rd.date_end, '2200-01-01') > NOW()
             ORDER BY rd.priority ASC, discount_price ASC
             LIMIT 1"
         );
@@ -309,92 +308,26 @@ class APromotion
      * @return array
      * @throws AException
      * @deprecated since 1.2.7
-     * @see \ModelCatalogProduct::getSpecialProducts
+     * @see ModelCatalogProduct::getSpecialProducts
      *
      */
-    public function getProductSpecials($sort = 'p.sort_order', $order = 'ASC', $start = 0, $limit = 20)
+    public function getProductSpecials($sort = 'sort_order', $order = 'ASC', $start = 0, $limit = 20)
     {
         $start = abs((int) $start);
-        $limit = abs((int) $limit);
-        $language_id = (int) $this->config->get('storefront_language_id');
-        $store_id = (int) $this->config->get('config_store_id');
-        $customer_group_id = (int) $this->customer_group_id;
-
-        $cache_key = 'product.specials.' . $customer_group_id;
-        $cache_key .= $this->cache->paramsToString(
+        $limit = abs((int) $limit) ? : 20;
+        /** @var ModelCatalogProduct $mdl */
+        $mdl = Registry::getInstance()->get('load')->model('catalog/product','storefront');
+        return $mdl->getProducts(
             [
-                'sort'  => $sort,
-                'order' => $order,
-                'start' => (int) $start,
-                'limit' => (int) $limit,
+                'sort'   => $sort,
+                'order'  => $order,
+                'start'  => $start,
+                'limit'  => $limit,
+                'filter' => [
+                    'only_specials' => 1
+                ],
             ]
         );
-        $cache_key .= '.store_' . $store_id . '.lang_' . $language_id;
-
-        $cache = $this->cache->pull($cache_key);
-        if ($cache !== false) {
-            return $cache;
-        }
-
-        $sql = "SELECT DISTINCT ps.product_id, p.*, pd.name, pd.description, pd.blurb, ss.name AS stock,
-                    (SELECT FLOOR(AVG(rating))
-                    FROM " . $this->db->table("reviews") . " r1
-                    WHERE r1.product_id = ps.product_id
-                        AND r1.status = '1'
-                    GROUP BY r1.product_id) AS rating
-                FROM " . $this->db->table("product_specials") . " ps
-                LEFT JOIN " . $this->db->table("products") . " p ON (ps.product_id = p.product_id)
-                LEFT JOIN " . $this->db->table("product_descriptions") . " pd
-                    ON (p.product_id = pd.product_id AND language_id=" . $language_id . ")
-                LEFT JOIN " . $this->db->table("products_to_stores") . " p2s
-                    ON (p.product_id = p2s.product_id)
-                LEFT JOIN " . $this->db->table("stock_statuses") . " ss
-                    ON (p.stock_status_id = ss.stock_status_id AND ss.language_id = '" . $language_id . "')
-                WHERE p.status = '1'
-                    AND p.date_available <= NOW() AND p2s.store_id = '" . $store_id . "'
-                    AND ps.customer_group_id = '" . $customer_group_id . "'
-                    AND ( COALESCE(ps.date_start,'1970-01-01') < NOW() )
-                    AND ( COALESCE(ps.date_end,'2200-01-01') > NOW() )
-                GROUP BY ps.product_id";
-
-        $sort_data = [
-            'pd.name'       => 'pd.name',
-            'p.sort_order'  => 'p.sort_order',
-            'ps.price'      => "(CASE WHEN ps.price_prefix='%' THEN p.price - (ps.price * (p.price/100)) 
-                            WHEN ps.price_prefix='Δ' THEN p.price - ps.price ELSE ps.price END)",
-            'rating'        => 'rating',
-            'date_modified' => 'date_modified',
-        ];
-
-        if (isset($sort_data[$sort])) {
-            if ($sort == 'pd.name') {
-                $sql .= " ORDER BY LCASE(" . $sort . ")";
-            } else {
-                $sql .= " ORDER BY " . $sort_data[$sort];
-            }
-        } else {
-            $sql .= " ORDER BY p.sort_order";
-        }
-
-        if ($order == 'DESC') {
-            $sql .= " DESC";
-        } else {
-            $sql .= " ASC";
-        }
-
-        if ($start < 0) {
-            $start = 0;
-        }
-        if ((int) $limit) {
-            $sql .= " LIMIT " . (int) $start . "," . (int) $limit;
-        }
-
-        $query = $this->db->query($sql);
-        $output = $query->rows;
-
-        $this->cache->push($cache_key, $output);
-
-        return $output;
     }
 
     /**

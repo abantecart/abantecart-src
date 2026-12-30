@@ -5,7 +5,7 @@
  *   AbanteCart, Ideal OpenSource Ecommerce Solution
  *   http://www.AbanteCart.com
  *
- *   Copyright © 2011-2025 Belavier Commerce LLC
+ *   Copyright © 2011-2026 Belavier Commerce LLC
  *
  *   This source file is subject to Open Software License (OSL 3.0)
  *   License details are bundled with this package in the file LICENSE.txt.
@@ -280,9 +280,9 @@ try {
     require_once(DIR_CORE . 'engine' . DS . 'form.php');
     require_once(DIR_CORE . 'engine' . DS . 'extensions.php');
     require_once(DIR_CORE . 'engine' . DS . 'hook.php');
-    require_once(DIR_CORE . 'engine' . DS . 'attribute.php');
+    require_once(DIR_CORE . 'engine' . DS . 'AAttribute.php');
     require_once(DIR_CORE . 'engine' . DS . 'promotion.php');
-    require_once(DIR_CORE . 'engine' . DS . 'language.php');
+    require_once(DIR_CORE . 'engine' . DS . 'ALanguage.php');
 
     require_once(DIR_CORE . 'helper' . DS . 'constants.php');
 
@@ -295,7 +295,7 @@ try {
     require_once(DIR_CORE . 'lib' . DS . 'config.php');
     require_once(DIR_CORE . 'lib' . DS . 'db.php');
     require_once(DIR_CORE . 'lib' . DS . 'connect.php');
-    require_once(DIR_CORE . 'lib' . DS . 'document.php');
+    require_once(DIR_CORE . 'lib' . DS . 'ADocument.php');
     require_once(DIR_CORE . 'lib' . DS . 'image.php');
     require_once(DIR_CORE . 'lib' . DS . 'log.php');
 
@@ -307,16 +307,18 @@ try {
     require_once(DIR_CORE . 'lib' . DS . 'pagination.php');
     require_once(DIR_CORE . 'lib' . DS . 'request.php');
     require_once(DIR_CORE . 'lib' . DS . 'response.php');
-    require_once(DIR_CORE . 'lib' . DS . 'session.php');
+    require_once(DIR_CORE . 'lib' . DS . 'ASession.php');
     require_once(DIR_CORE . 'lib' . DS . 'template.php');
     require_once(DIR_CORE . 'lib' . DS . 'xml2array.php');
-    require_once(DIR_CORE . 'lib' . DS . 'data.php');
+    require_once(DIR_CORE . 'lib' . DS . 'AData.php');
     require_once(DIR_CORE . 'lib' . DS . 'file.php');
-    require_once(DIR_CORE . 'lib' . DS . 'download.php');
+    require_once(DIR_CORE . 'lib' . DS . 'ADownload.php');
+    require_once(DIR_CORE . 'lib' . DS . 'AUrlRedirect.php');
+    require_once(DIR_CORE . 'lib' . DS . 'ASeoUrl.php');
 
 // Application Classes
-    require_once(DIR_CORE . 'lib' . DS . 'customer.php');
-    require_once(DIR_CORE . 'lib' . DS . 'order.php');
+    require_once(DIR_CORE . 'lib' . DS . 'ACustomer.php');
+    require_once(DIR_CORE . 'lib' . DS . 'AOrder.php');
     require_once(DIR_CORE . 'lib' . DS . 'order_status.php');
     require_once(DIR_CORE . 'lib' . DS . 'currency.php');
     require_once(DIR_CORE . 'lib' . DS . 'tax.php');
@@ -325,12 +327,15 @@ try {
     require_once(DIR_CORE . 'lib' . DS . 'cart.php');
     require_once(DIR_CORE . 'lib' . DS . 'user.php');
     require_once(DIR_CORE . 'lib' . DS . 'dataset.php');
-    require_once(DIR_CORE . 'lib' . DS . 'encryption.php');
+    require_once(DIR_CORE . 'lib' . DS . 'AEncryption.php');
+    require_once(DIR_CORE . 'lib' . DS . 'ASSLEncryption.php');
+    require_once(DIR_CORE . 'lib' . DS . 'ADataEncryption.php');
+    
     require_once(DIR_CORE . 'lib' . DS . 'menu_control.php');
     require_once(DIR_CORE . 'lib' . DS . 'menu_control_storefront.php');
     require_once(DIR_CORE . 'lib' . DS . 'rest.php');
     require_once(DIR_CORE . 'lib' . DS . 'filter.php');
-    require_once(DIR_CORE . 'lib' . DS . 'listing.php');
+    require_once(DIR_CORE . 'lib' . DS . 'AListing.php');
     require_once(DIR_CORE . 'lib' . DS . 'task_manager.php');
     require_once(DIR_CORE . 'lib' . DS . 'im.php');
     require_once(DIR_CORE . 'lib' . DS . 'csrf_token.php');
@@ -341,16 +346,17 @@ try {
     if (IS_ADMIN === true) {
         require_once(DIR_CORE . 'lib' . DS . 'order_manager.php');
         require_once(DIR_CORE . 'lib' . DS . 'layout_manager.php');
-        require_once(DIR_CORE . 'lib' . DS . 'content_manager.php');
+        require_once(DIR_CORE . 'lib' . DS . 'AContentManager.php');
         require_once(DIR_CORE . 'lib' . DS . 'package_manager.php');
         require_once(DIR_CORE . 'lib' . DS . 'form_manager.php');
         require_once(DIR_CORE . 'lib' . DS . 'extension_manager.php');
         require_once(DIR_CORE . 'lib' . DS . 'resource_manager.php');
-        require_once(DIR_CORE . 'lib' . DS . 'resource_upload.php');
-        require_once(DIR_CORE . 'lib' . DS . 'listing_manager.php');
-        require_once(DIR_CORE . 'lib' . DS . 'attribute_manager.php');
-        require_once(DIR_CORE . 'lib' . DS . 'language_manager.php');
+        require_once(DIR_CORE . 'lib' . DS . 'ResourceUploadHandler.php');
+        require_once(DIR_CORE . 'lib' . DS . 'AListingManager.php');
+        require_once(DIR_CORE . 'lib' . DS . 'AAttribute_Manager.php');
+        require_once(DIR_CORE . 'lib' . DS . 'ALanguageManager.php');
         require_once(DIR_CORE . 'lib' . DS . 'backup.php');
+        require_once(DIR_CORE . 'lib' . DS . 'ASqlDumpValidator.php');
         require_once(DIR_CORE . 'lib' . DS . 'file_uploads_manager.php');
         require_once(DIR_CORE . 'lib' . DS . 'admin_commands.php');
         require_once(DIR_CORE . 'lib' . DS . 'im_manager.php');

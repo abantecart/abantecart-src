@@ -22,6 +22,9 @@ $afUsed = [];
 // If array value is array - a "pair" fields, otherwise  - one field per line
 foreach($address_form['fields'] as $fieldKey => $field){
     if(in_array($fieldKey, $afUsed)){ continue; }
+    if(!$field->icon){
+        $field->icon = html2view($field->display_name);
+    }
     $isPairFields = [];
     foreach($pairFields as $pair){
         if(in_array($fieldKey, $pair)){

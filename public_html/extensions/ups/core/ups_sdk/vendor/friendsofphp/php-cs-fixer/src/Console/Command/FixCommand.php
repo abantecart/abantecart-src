@@ -30,12 +30,10 @@ use PhpCsFixer\Fixer\FixerInterface;
 use PhpCsFixer\FixerFactory;
 use PhpCsFixer\RuleSet\RuleSets;
 use PhpCsFixer\Runner\Event\FileProcessed;
-use PhpCsFixer\Runner\Parallel\ParallelConfigFactory;
 use PhpCsFixer\Runner\Runner;
 use PhpCsFixer\ToolInfoInterface;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
-use Symfony\Component\Console\Formatter\OutputFormatter;
 use Symfony\Component\Console\Input\ArrayInput;
 use Symfony\Component\Console\Input\InputArgument;
 use Symfony\Component\Console\Input\InputInterface;
@@ -63,12 +61,6 @@ use Symfony\Component\Stopwatch\Stopwatch;
 #[AsCommand(name: 'fix', description: 'Fixes a directory or a file.')]
 /* final */ class FixCommand extends Command
 {
-    /** @TODO PHP 8.0 - remove the property */
-    protected static $defaultName = 'fix';
-
-    /** @TODO PHP 8.0 - remove the property */
-    protected static $defaultDescription = 'Fixes a directory or a file.';
-
     private EventDispatcherInterface $eventDispatcher;
 
     private ErrorsManager $errorsManager;
@@ -83,7 +75,8 @@ use Symfony\Component\Stopwatch\Stopwatch;
 
     public function __construct(ToolInfoInterface $toolInfo)
     {
-        parent::__construct();
+        parent::__construct('fix');
+        $this->setDescription('Fixes a directory or a file.');
 
         $this->eventDispatcher = new EventDispatcher();
         $this->errorsManager = new ErrorsManager();
@@ -101,17 +94,16 @@ use Symfony\Component\Stopwatch\Stopwatch;
     public function getHelp(): string
     {
         return <<<'EOF'
-            The <info>%command.name%</info> command tries to %command.name% as much coding standards
-            problems as possible on a given file or files in a given directory and its subdirectories:
+            The <info>%command.name%</info> command executes a %command.name% of coding standards problems:
 
-                <info>$ php %command.full_name% /path/to/dir</info>
-                <info>$ php %command.full_name% /path/to/file</info>
+                <info>$ php %command.full_name</info>
 
-            By default <comment>--path-mode</comment> is set to `override`, which means, that if you specify the path to a file or a directory via
-            command arguments, then the paths provided to a `Finder` in config file will be ignored. You can use <comment>--path-mode=intersection</comment>
-            to merge paths from the config file and from the argument:
+            You can also specify a path to execute a command only over a nested directory or a file.
+            By default <comment>--path-mode</comment> is set to `override`, which means, that if you specify the path to a directory or a file via
+            command arguments, then the paths provided to a `Finder` in config file will be ignored. You can also use <comment>--path-mode=intersection</comment>,
+            which will use the intersection of the paths from the config file and from the argument:
 
-                <info>$ php %command.full_name% --path-mode=intersection /path/to/dir</info>
+                <info>$ php %command.full_name% --path-mode=intersection /path/to/dir_or_file</info>
 
             The <comment>--format</comment> option for the output format. Supported formats are `@auto` (default one on v4+), `txt` (default one on v3), `json`, `xml`, `checkstyle`, `junit` and `gitlab`.
 
@@ -306,7 +298,7 @@ use Symfony\Component\Stopwatch\Stopwatch;
             $configFile = $resolver->getConfigFile();
             $stdErr->writeln(\sprintf('Loaded config <comment>%s</comment>%s.', $resolver->getConfig()->getName(), null === $configFile ? '' : ' from "'.$configFile.'"'));
 
-            if (null === $configFile && ConfigurationResolver::IGNORE_CONFIG_FILE !== $passedConfig) {
+            if (null === $configFile && ConfigurationResolver::IGNORE_CONFIG_FILE !== $passedConfig && null === $passedRules) {
                 if (false === $input->isInteractive()) {
                     $stdErr->writeln(
                         \sprintf(
@@ -346,23 +338,6 @@ use Symfony\Component\Stopwatch\Stopwatch;
                     $resolver->getParallelConfig()->getFilesPerProcess() > 1 ? 's' : '',
                 ) : ' sequentially',
             ));
-
-            /** @TODO v4 remove warnings related to parallel runner */
-            $availableMaxProcesses = ParallelConfigFactory::detect()->getMaxProcesses();
-            if ($isParallel || $availableMaxProcesses > 1) {
-                $usageDocs = 'https://cs.symfony.com/doc/usage.html';
-                $stdErr->writeln(\sprintf(
-                    $stdErr->isDecorated() ? '<bg=yellow;fg=black;>%s</>' : '%s',
-                    $isParallel
-                        ? 'Parallel runner is an experimental feature and may be unstable, use it at your own risk. Feedback highly appreciated!'
-                        : \sprintf(
-                            'You can enable parallel runner and speed up the analysis! Please see %s for more information.',
-                            $stdErr->isDecorated()
-                                ? \sprintf('<href=%s;bg=yellow;fg=red;bold>usage docs</>', OutputFormatter::escape($usageDocs))
-                                : $usageDocs,
-                        ),
-                ));
-            }
 
             if ($resolver->getUsingCache()) {
                 $cacheFile = $resolver->getCacheFile();

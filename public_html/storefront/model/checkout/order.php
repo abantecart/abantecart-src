@@ -34,6 +34,7 @@ class ModelCheckoutOrder extends Model
             'store_url'               => 'string',
             'customer_id'             => 'int',
             'customer_group_id'       => 'int',
+            'guest_checkout'          => 'int',
             'firstname'               => 'string',
             'lastname'                => 'string',
             'email'                   => 'string',
@@ -76,6 +77,8 @@ class ModelCheckoutOrder extends Model
             'payment_method_key'      => 'string',
             'comment'                 => 'string',
         ];
+        //keep the list of base columns to distinguish extension's custom columns
+        $this->data['base_order_column_list'] = $this->data['order_column_list'];
         $this->data['order_product_column_list'] = [
             'product_id'      => 'int',
             'name'            => 'string',
@@ -238,7 +241,7 @@ class ModelCheckoutOrder extends Model
         //reuse the same order_id or unused one order_status_id = 0
         if ($setOrderId) {
             $query = $this->db->query(
-                "SELECT order_id
+                "SELECT *
                 FROM `" . $this->db->table("orders") . "`
                 WHERE order_id = " . $setOrderId . " 
                     AND order_status_id = '0'"
@@ -246,7 +249,7 @@ class ModelCheckoutOrder extends Model
 
             if (!$query->num_rows) { // for already processed orders do redirect
                 $query = $this->db->query(
-                    "SELECT order_id
+                    "SELECT *
                     FROM `" . $this->db->table("orders") . "`
                     WHERE order_id = " . $setOrderId . " 
                         AND order_status_id > 0"
@@ -256,6 +259,17 @@ class ModelCheckoutOrder extends Model
                 }
                 //remove
             } else {
+                //do not clear custom columns during order rebuild
+                $customColumns = array_diff_key(
+                    (array) $this->data['order_column_list'],
+                    (array) $this->data['base_order_column_list']
+                );
+                $priorData = array_intersect_key($query->row, $customColumns);
+                foreach ($priorData as $key => $value) {
+                    if ($value && !isset($data[$key])) {
+                        $data[$key] = $value;
+                    }
+                }
                 $this->_remove_order($query->row['order_id']);
             }
         }
@@ -550,11 +564,13 @@ class ModelCheckoutOrder extends Model
             return false;
         }
         $orderInfo = $this->dcrypt->decrypt_data($order_query->row, 'orders');
+        $this->data['order_info'] = &$orderInfo;
         $update = [];
 
         //update order status
         $update[] = "order_status_id = '" . (int) $order_status_id . "'";
-        $sql = "UPDATE `" . $this->db->table("orders") . "`
+        $this->data['order_info']['order_status_id'] = (int) $order_status_id;
+        $sql = "UPDATE " . $this->db->table('orders') . "
                 SET " . implode(", ", $update) . "
                 WHERE order_id = '" . (int) $orderId . "'";
         $this->db->query($sql);
@@ -570,26 +586,32 @@ class ModelCheckoutOrder extends Model
         );
         $orderInfo['comment'] = $orderInfo['comment'] . ' ' . $comment;
 
-        $order_product_query = $this->db->query(
+        $orderProductResult = $this->db->query(
             "SELECT *
              FROM " . $this->db->table("order_products") . "
              WHERE order_id = '" . (int) $orderId . "'"
         );
+        $this->data['order_info']['products'] = $orderProductResult->rows;
         // load language for IM
         $language = new ALanguage($this->registry);
         $language->load($language->language_details['directory']);
         $language->load('common/im');
 
         //update the product's inventory
-        foreach ($order_product_query->rows as $product) {
+        foreach ($this->data['order_info']['products'] as &$product) {
             $orderOptionResult = $this->db->query(
-                "SELECT op.*, pov.subtract
-                FROM " . $this->db->table("order_options") . " op
+                "SELECT oo.*, po.element_type, p.sku, p.product_id, pov.subtract 
+                FROM " . $this->db->table("order_options") . " oo
                 LEFT JOIN " . $this->db->table("product_option_values") . " pov
-                    ON pov.product_option_value_id = op.product_option_value_id
-                WHERE op.order_id = '" . (int) $orderId . "'
-                   AND op.order_product_id = '" . (int) $product['order_product_id'] . "'"
+                    ON pov.product_option_value_id = oo.product_option_value_id
+                LEFT JOIN " . $this->db->table("product_options") . " po
+                    ON po.product_option_id = pov.product_option_id
+                LEFT JOIN " . $this->db->table("products") . " p
+                    ON p.product_id = po.product_id
+                WHERE oo.order_id = '" . (int) $orderId . "' 
+                    AND oo.order_product_id = '" . (int) $product['order_product_id'] . "'"
             );
+            $product['options'] = $orderOptionResult->rows;
             //update options stock
             $stock_updated = false;
             foreach ($orderOptionResult->rows as $option) {
@@ -694,6 +716,7 @@ class ModelCheckoutOrder extends Model
                 }
             }
         }
+        unset($product);
 
         //clean product cache as stock might have changed.
         $this->cache->remove('product');
@@ -706,11 +729,6 @@ class ModelCheckoutOrder extends Model
         $languageId = $language->getLanguageID();
 
         $this->load->model('localisation/currency');
-        $order_product_query = $this->db->query(
-            "SELECT *
-            FROM " . $this->db->table("order_products") . "
-            WHERE order_id = '" . (int) $orderId . "'"
-        );
 
         $orderTotals = $this->getOrderTotals($orderId);
         foreach ($orderTotals as $row) {
@@ -864,7 +882,7 @@ class ModelCheckoutOrder extends Model
             $this->data['products'] = [];
         }
 
-        $orderProductIds = array_column($order_product_query->rows, 'product_id');
+        $orderProductIds = array_column($this->data['order_info']['products'], 'product_id');
         $resource = new AResource('image');
         $thumbnails = $resource->getMainThumbList(
             'products',
@@ -873,23 +891,9 @@ class ModelCheckoutOrder extends Model
             $this->config->get('config_image_cart_height')
         );
 
-        foreach ($order_product_query->rows as $product) {
+        foreach ($this->data['order_info']['products'] as $product) {
             $option_data = [];
-
-            $orderOptionResult = $this->db->query(
-                "SELECT oo.*, po.element_type, p.sku, p.product_id
-                FROM " . $this->db->table("order_options") . " oo
-                LEFT JOIN " . $this->db->table("product_option_values") . " pov
-                    ON pov.product_option_value_id = oo.product_option_value_id
-                LEFT JOIN " . $this->db->table("product_options") . " po
-                    ON po.product_option_id = pov.product_option_id
-                LEFT JOIN " . $this->db->table("products") . " p
-                    ON p.product_id = po.product_id
-                WHERE oo.order_id = '" . (int) $orderId . "' 
-                    AND oo.order_product_id = '" . (int) $product['order_product_id'] . "'"
-            );
-
-            foreach ($orderOptionResult->rows as $option) {
+            foreach ($product['options'] as $option) {
                 if ($option['element_type'] == 'H') {
                     continue;
                 } //skip hidden options
@@ -902,12 +906,19 @@ class ModelCheckoutOrder extends Model
                 ];
             }
 
-            $imgFile = str_replace(AUTO_SERVER, DIR_ROOT . DS, $thumbnails[(int) $product['product_id']]['thumb_url']);
+            $imgFile = str_replace(
+                AUTO_SERVER,
+                DIR_ROOT . DS,
+                $thumbnails[(int) $product['product_id']]['thumb_url']
+            );
             $thumbnailUrl = is_file($imgFile)
                 ? 'data:' . mime_content_type($imgFile) . ';base64,' . base64_encode(file_get_contents($imgFile))
                 : '';
-            $thumbnailRemoteUrl =
-                str_replace(AUTO_SERVER, HTTPS_SERVER, $thumbnails[(int) $product['product_id']]['thumb_url']);
+            $thumbnailRemoteUrl = str_replace(
+                AUTO_SERVER,
+                HTTPS_SERVER,
+                $thumbnails[(int) $product['product_id']]['thumb_url']
+            );
 
             $this->data['products'][] = array_merge(
                 $product,
@@ -1041,24 +1052,28 @@ class ModelCheckoutOrder extends Model
      */
     protected function sendEmail(string $to, ?bool $alertEmail = false)
     {
-        $mail = new AMail($this->config);
-        $mail->setTo($to);
-        $mail->setFrom($this->config->get('store_main_email'));
-        $mail->setReplyTo($this->config->get('store_main_email'));
-        $mail->setSender($this->data['sender']);
-        $defaultTpl = $alertEmail ? 'storefront_order_confirm_admin_notify' : 'storefront_order_confirm';
-        $mail->setTemplate(
-            $this->data['email_template_text_id'] ? : $defaultTpl,
-            $this->data['mail_template_data']
-        );
-        foreach ($this->data['attachments'] as $attachment) {
-            $mail->addAttachment(
-                $attachment['file'],
-                $attachment['name']
+        try {
+            $mail = new AMail($this->config);
+            $mail->setTo($to);
+            $mail->setFrom($this->config->get('store_main_email'));
+            $mail->setReplyTo($this->config->get('store_main_email'));
+            $mail->setSender($this->data['sender']);
+            $defaultTpl = $alertEmail ? 'storefront_order_confirm_admin_notify' : 'storefront_order_confirm';
+            $mail->setTemplate(
+                $this->data['email_template_text_id'] ? : $defaultTpl,
+                $this->data['mail_template_data']
             );
+            foreach ($this->data['attachments'] as $attachment) {
+                $mail->addAttachment(
+                    $attachment['file'],
+                    $attachment['name']
+                );
+            }
+            //silent sending
+            $mail->send(true);
+        } catch (Exception $e) {
+            $this->log->write('Order status update email for failed: ' . $e->getMessage());
         }
-        //silent sending
-        $mail->send(true);
     }
 
     /**
@@ -1083,8 +1098,8 @@ class ModelCheckoutOrder extends Model
      */
     public function _update($orderId, $orderStatusId, $comment = '', $notify = false)
     {
-        $orderId = (int)$orderId;
-        $orderStatusId = (int)$orderStatusId;
+        $orderId = (int) $orderId;
+        $orderStatusId = (int) $orderStatusId;
         $result = $this->db->query(
             "SELECT *
             FROM " . $this->db->table("orders") . " o
@@ -1097,8 +1112,8 @@ class ModelCheckoutOrder extends Model
         if (!$result->num_rows) {
             return;
         }
-        if(!$orderStatusId){
-            $this->log->write('Order #'.$orderId.' cannot be updated with status "Incomplete"!');
+        if (!$orderStatusId) {
+            $this->log->write('Order #' . $orderId . ' cannot be updated with status "Incomplete"!');
             return;
         }
 
@@ -1122,7 +1137,7 @@ class ModelCheckoutOrder extends Model
         $language->load($orderData['filename']);
         $language->load('mail/order_update');
 
-        $statusName = $this->order_status->getName($orderStatusId, (int)$orderData['language_id']);
+        $statusName = $this->order_status->getName($orderStatusId, (int) $orderData['language_id']);
 
         $language_im = new ALanguage($this->registry);
         $language->load($language->language_details['directory']);
@@ -1147,31 +1162,36 @@ class ModelCheckoutOrder extends Model
             'comment'          => $comment ? : '',
         ];
 
-        $message_arr = [
-            0 => [
+        $message_arr = [];
+        if ($notify) {
+            $message_arr[0] = [
                 'message' => $language_im->getAndReplace(
                               'im_order_update_text_to_customer',
                     replaces: [$orderId, $statusName]
                 ),
-            ],
-            1 => [
-                'message' => $language_im->getAndReplace(
-                              'im_order_update_text_to_admin',
-                    replaces: [$orderId, $statusName]
-                ),
-            ],
+            ];
+        }
+        $message_arr[1] = [
+            'message' => $language_im->getAndReplace(
+                          'im_order_update_text_to_admin',
+                replaces: [$orderId, $statusName]
+            ),
         ];
         $this->im->send('order_update', $message_arr, 'admin_order_status_notify', $data);
 
         //notify via email
         if ($notify) {
-            $mail = new AMail($this->config);
-            $mail->setTo($orderData['email']);
-            $mail->setFrom($this->config->get('store_main_email'));
-            $mail->setReplyTo($this->config->get('store_main_email'));
-            $mail->setSender($orderData['store_name']);
-            $mail->setTemplate('admin_order_status_notify', $data);
-            $mail->send(true);
+            try {
+                $mail = new AMail($this->config);
+                $mail->setTo($orderData['email']);
+                $mail->setFrom($this->config->get('store_main_email'));
+                $mail->setReplyTo($this->config->get('store_main_email'));
+                $mail->setSender($orderData['store_name']);
+                $mail->setTemplate('admin_order_status_notify', $data);
+                $mail->send(true);
+            } catch (Exception $e) {
+                $this->log->write('Order status update email for Admin failed: ' . $e->getMessage());
+            }
         }
     }
 
@@ -1365,20 +1385,22 @@ class ModelCheckoutOrder extends Model
      */
     public function productIsPurchasedByCustomer($customerId, $productId)
     {
-        if (!(int) $customerId || !(int) $productId) {
+        $customerId = (int) $customerId;
+        $productId = (int) $productId;
+        if (!$customerId || !$productId) {
             return false;
         }
         $orderProductsTable = $this->db->table('order_products');
         $ordersTable = $this->db->table('orders');
 
         $sql = 'SELECT product_id 
-                FROM ' . $orderProductsTable .
-            ' INNER JOIN ' . $ordersTable . ' 
+                FROM ' . $orderProductsTable
+            . ' INNER JOIN ' . $ordersTable . ' 
                     ON ' . $ordersTable . '.order_id=' . $orderProductsTable . '.order_id 
                         AND ' . $ordersTable . '.customer_id=' . $customerId . ' 
                         AND ' . $ordersTable . '.order_status_id>0 
-                        AND ' . $ordersTable . '.store_id=' . $this->config->get('config_store_id') .
-            ' WHERE ' . $orderProductsTable . '.product_id=' . $productId . ' 
+                        AND ' . $ordersTable . '.store_id=' . (int) $this->config->get('config_store_id')
+            . ' WHERE ' . $orderProductsTable . '.product_id=' . $productId . ' 
                  LIMIT 1';
         $result = $this->db->query($sql);
         if ($result->num_rows > 0) {
@@ -1396,7 +1418,8 @@ class ModelCheckoutOrder extends Model
      */
     public function getProductsPurchasedByCustomer($customerId, $productIds)
     {
-        if (!(int) $customerId || !is_array($productIds) || empty($productIds)) {
+        $productIds = filterIntegerIdList($productIds);
+        if (!(int) $customerId || empty($productIds)) {
             return [];
         }
 
@@ -1404,13 +1427,13 @@ class ModelCheckoutOrder extends Model
         $ordersTable = $this->db->table('orders');
 
         $sql = 'SELECT product_id 
-                FROM ' . $orderProductsTable .
-            ' INNER JOIN ' . $ordersTable . ' 
+                FROM ' . $orderProductsTable
+            . ' INNER JOIN ' . $ordersTable . ' 
                     ON ' . $ordersTable . '.order_id=' . $orderProductsTable . '.order_id 
                         AND ' . $ordersTable . '.customer_id=' . $customerId . ' 
                         AND ' . $ordersTable . '.order_status_id>0
-                        AND ' . $ordersTable . '.store_id=' . $this->config->get('config_store_id') .
-            ' WHERE ' . $orderProductsTable . '.product_id IN (' . implode(',', $productIds) . ')';
+                        AND ' . $ordersTable . '.store_id=' . $this->config->get('config_store_id')
+            . ' WHERE ' . $orderProductsTable . '.product_id IN (' . implode(',', $productIds) . ')';
         $result = $this->db->query($sql);
         if ($result->num_rows > 0) {
             $arProducts = [];
@@ -1489,7 +1512,7 @@ class ModelCheckoutOrder extends Model
     public function getChecksum(int $orderId)
     {
         $orderData = $this->getOrderTotals($orderId);
-        if(!$orderData){
+        if (!$orderData) {
             //case with empty order data.
             // Set random word to avoid md5 brut-force
             $orderData = randomWord(16);

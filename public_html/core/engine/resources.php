@@ -268,7 +268,7 @@ class AResource
         $cache_key = preg_replace('/[^a-zA-Z0-9.]/', '', $cache_key);
         $resource = $this->cache->pull($cache_key);
         if ($resource === false) {
-            $where = "WHERE rl.resource_id = " . $this->db->escape($resource_id);
+            $where = "WHERE rl.resource_id = " . (int)$resource_id;
             $sql = "SELECT  rd.*,
                             COALESCE(rd.resource_path,rdd.resource_path) as resource_path,
                             COALESCE(rd.resource_code,rdd.resource_code) as resource_code,
@@ -524,6 +524,8 @@ class AResource
         $noimage = true
     )
     {
+        $object_name = (string)$object_name;
+        $object_id = (int)$object_id;
         if (!$object_id || !$object_name) {
             return [];
         }
@@ -743,8 +745,8 @@ class AResource
         }
 
         $where = "WHERE rm.object_name = '" . $this->db->escape($object_name) . "' "
-            . " and rm.object_id = '" . $this->db->escape($object_id) . "' "
-            . " and rl.type_id = " . $this->db->escape($this->type_id);
+            . " and rm.object_id = '" . (int)$object_id . "' "
+            . " and rl.type_id = " . (int)$this->type_id;
 
         $sql = "SELECT
                     rl.resource_id,
@@ -839,7 +841,8 @@ class AResource
                 implode('.', $object_ids)
                 . implode('.', func_get_args())
                 . $this->config->get('config_url')
-                . $language_id
+                . $language_id 
+                . (IS_ADMIN ? 1 : 0)
             );
 
         $output = $this->cache->pull($cache_key);
@@ -935,12 +938,15 @@ class AResource
             } //for internal resources
             else {
                 $thumb_url = $this->getResizedImageURL($row, $width, $height);
+                $title = IS_ADMIN 
+                    ? html2view('#'. $object_id . ' - ' . $title)
+                    : html2view($title);
                 $output[$object_id]['thumb_html'] = $this->html->buildResourceImage(
                     [
                         'url'    => $thumb_url,
                         'width'  => $width,
                         'height' => $height,
-                        'attr'   => 'alt="' . html2view($title) . '" title="' . html2view($title) . '" ',
+                        'attr'   => 'alt="' . $title . '" title="'.$title . '" ',
                     ]
                 );
                 $output[$object_id]['thumb_url'] = $thumb_url;

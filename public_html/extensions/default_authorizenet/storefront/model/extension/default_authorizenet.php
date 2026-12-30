@@ -5,26 +5,28 @@
  *   AbanteCart, Ideal OpenSource Ecommerce Solution
  *   http://www.AbanteCart.com
  *
- *   Copyright © 2011-2024 Belavier Commerce LLC
+ *   Copyright © 2011-2026 Belavier Commerce LLC
  *
  *   This source file is subject to Open Software License (OSL 3.0)
- *   License details is bundled with this package in the file LICENSE.txt.
+ *   License details are bundled with this package in the file LICENSE.txt.
  *   It is also available at this URL:
  *   <http://www.opensource.org/licenses/OSL-3.0>
  *
  *  UPGRADE NOTE:
  *    Do not edit or add to this file if you wish to upgrade AbanteCart to newer
  *    versions in the future. If you wish to customize AbanteCart for your
- *    needs please refer to http://www.AbanteCart.com for more information.
+ *    needs, please refer to http://www.AbanteCart.com for more information.
  */
 
 use net\authorize\api\constants\ANetEnvironment;
 use net\authorize\api\contract\v1 as AnetAPI;
 use net\authorize\api\contract\v1\ANetApiResponseType;
 use net\authorize\api\contract\v1\CreateTransactionRequest;
+use net\authorize\api\contract\v1\CreateTransactionResponse;
 use net\authorize\api\contract\v1\CustomerAddressType;
 use net\authorize\api\contract\v1\CustomerDataType;
 use net\authorize\api\contract\v1\CustomerProfilePaymentType;
+use net\authorize\api\contract\v1\ExtendedAmountType;
 use net\authorize\api\contract\v1\MerchantAuthenticationType;
 use net\authorize\api\contract\v1\OpaqueDataType;
 use net\authorize\api\contract\v1\OrderType;
@@ -100,211 +102,147 @@ class ModelExtensionDefaultAuthorizeNet extends Model
     }
 
     /**
-     * @param $pd
+     * @param $paymentData
      *
      * @return array
      * @throws AException
      */
-    public function processPayment($pd)
+    public function processPayment($paymentData)
     {
         $output = [];
-        $this->load->model('checkout/order');
+        /** @var \ModelCheckoutOrder $oMdl */
+        $oMdl = $this->load->model('checkout/order');
         $this->load->language('default_authorizenet/default_authorizenet');
-        $order_info = $this->model_checkout_order->getOrder($pd['order_id']);
 
-        try {
-
-            //grab price from order total
-            $amount = round((float)$order_info['total'], 2);
-            //build charge data array
-            $charge_data = [
+        //build charge data array
+        $amount = round((float)$paymentData['amount'], 2);
+        $orderId = (int)$paymentData['order_id'];
+        $payload = array_merge(
+            $paymentData,
+            [
                 'amount'               => $amount,
-                'currency'             => $pd['currency'],
-                'description'          => $this->config->get('store_name').' Order #'.$pd['order_id'],
-                'statement_descriptor' => 'Order #'.$pd['order_id'],
-                'receipt_email'        => $order_info['email'],
+                'description'          => $this->config->get('store_name').' Order #'. $orderId,
+                'statement_descriptor' => 'Order #'. $orderId,
+                'receipt_email'        => $paymentData['email'],
                 'capture'              => !($this->config->get('default_authorizenet_settlement') == 'auth'),
+                //build cc details
+                'first_name'           => $paymentData['cc_owner_firstname'],
+                'last_name'            => $paymentData['cc_owner_lastname'],
+                'address_line1'        => trim($paymentData['payment_address_1']),
+                'address_line2'        => trim($paymentData['payment_address_2']),
+                'address_city'         => $paymentData['payment_city'],
+                'address_zip'          => $paymentData['payment_postcode'],
+                'address_state'        => $paymentData['payment_zone'],
+                'address_country'      => $paymentData['payment_iso_code_2'],
+            ]
+        );
+
+        if ($paymentData['shipping_method']) {
+            $payload['shipping'] = [
+                'name'    => $paymentData['firstname'].' '.$paymentData['lastname'],
+                'phone'   => $paymentData['telephone'],
+                'address' => [
+                    'line1'       => $paymentData['shipping_address_1'],
+                    'line2'       => $paymentData['shipping_address_2'],
+                    'city'        => $paymentData['shipping_city'],
+                    'postal_code' => $paymentData['shipping_postcode'],
+                    'state'       => $paymentData['shipping_zone'],
+                    'country'     => $paymentData['shipping_iso_code_2'],
+                ],
             ];
-
-            //build cc details
-            $cc_details = [
-                'first_name'      => $pd['cc_owner_firstname'],
-                'last_name'       => $pd['cc_owner_lastname'],
-                'address_line1'   => trim($order_info['payment_address_1']),
-                'address_line2'   => trim($order_info['payment_address_2']),
-                'address_city'    => $order_info['payment_city'],
-                'address_zip'     => $order_info['payment_postcode'],
-                'address_state'   => $order_info['payment_zone'],
-                'address_country' => $order_info['payment_iso_code_2'],
-            ];
-
-            if ($order_info['shipping_method']) {
-                $charge_data['shipping'] = [
-                    'name'    => $order_info['firstname'].' '.$order_info['lastname'],
-                    'phone'   => $order_info['telephone'],
-                    'address' => [
-                        'line1'       => $order_info['shipping_address_1'],
-                        'line2'       => $order_info['shipping_address_2'],
-                        'city'        => $order_info['shipping_city'],
-                        'postal_code' => $order_info['shipping_postcode'],
-                        'state'       => $order_info['shipping_zone'],
-                        'country'     => $order_info['shipping_iso_code_2'],
-                    ],
-                ];
-            }
-
-            $charge_data['metadata'] = [];
-            $charge_data['metadata']['order_id'] = $pd['order_id'];
-            if ($this->customer->getId() > 0) {
-                $charge_data['metadata']['customer_id'] = (int)$this->customer->getId();
-            }
-            $amount = $pd['amount'];
-
-            ADebug::variable('Processing authorizenet payment request: ', $charge_data);
-
-            $payment_details = $pd + $cc_details + $charge_data + $order_info;
-            $tr_details = $this->processPaymentByToken($payment_details, $amount);
-
-
-        } catch (Exception|Error $e) {
-            $output = [];
-            // Something else happened, completely unrelated to AuthorizeNet
-            $msg = new AMessage();
-            $msg->saveError(
-                'Unexpected error in authorizenet payment!',
-                'Authorize.Net processing failed.<br>'.$e->getMessage()."(".$e->getCode().")"
-            );
-
-            $output['error'] = $e->getMessage();
-
-            return $output;
         }
 
-        //we still have no result. something unexpected happened
-        if (empty($tr_details)) {
-            $output['error'] = $this->language->get('error_system').'(**)';
+        $payload['order_totals'] = $paymentData['order_totals'] ?? $oMdl->getOrderTotals($orderId);
 
-            return $output;
+        $payload['metadata'] = [];
+        $payload['metadata']['order_id'] = $orderId;
+        if ($payload['customer_id']) {
+            $payload['metadata']['customer_id'] = $payload['customer_id'];
         }
 
-        $responseCode = $tr_details['response_code'];
-        //we allow only 1 = Approved & 4 = Held for Review
-        if ($responseCode == 1 || $responseCode == 4) {
-            //get credit cart type from directResponse
-            $transaction_id = $tr_details['refTransId'];
-            $order_info['transaction_id'] = $transaction_id;
-            $card_type = $tr_details['accountType'];
-
-            $message = 'Order id: '.$pd['order_id']."\n";
-            $message .= 'Order total: '.$amount."\n";
-            $message .= 'Transaction ID: '.$transaction_id."\n";
-            $message .= 'Transaction Timestamp: '.date('m/d/Y H:i:s');
-
-            //update authorizenet_transaction_id and CC type in the order table
-            $this->db->query(
-                "UPDATE ".$this->db->table('orders')."
-                    SET payment_method_data = '".$this->db->escape(
-                    serialize(['authorizenet_transaction_id' => $transaction_id, 'cc_type' => $card_type])
-                )."'
-                    WHERE order_id = '".(int)$pd['order_id']."'"
-            );
-
-            //finalize order only if payment is a success
-            $this->model_checkout_order->confirm($pd['order_id'],
-                $this->config->get('default_authorizenet_status_success_settled'));
-            if ($order_info['shipping_method'] == 'Pickup From Store') {
-                $comment = '<div style="color: red; border: 1px solid red; padding: 10px; margin-bottom: 10px;">'.
-                    'You will be contacted by an account representative '
-                    .'when your order is available for pickup.</div>'."\n";
-                $this->model_checkout_order->update($pd['order_id'],
-                    $this->config->get('default_authorizenet_status_success_settled'), $comment);
-            }
-            $order_status = $this->config->get('default_authorizenet_status_success_settled');
-            //diff order status for pending review
-            if ($responseCode == 4) {
-                $order_status = 1;
-            }
-            $this->model_checkout_order->update($pd['order_id'], $order_status, $message, false);
-            $output['paid'] = true;
-        } else {
-            // Some other error, assume payment declined
-            $message = 'Timestamp: '.date('m/d/Y H:i:s')."\n";
-            $message .= 'Authorize.net status: '.$tr_details['resultCode']."\n";
-            $message .= 'Authorize.net message: '.$tr_details['description']."\n";
-            $this->model_checkout_order->update(
-                $pd['order_id'],
-                $this->config->get('default_authorizenet_status_decline'),
-                $message,
-                false
-            );
-
-            if ($tr_details['error']) {
-                $output['error'] = "Payment has failed! ".$tr_details['error'];
-                $output['code'] = $tr_details['code'];
-            }
-        }
-
-        return $output;
+        return $this->processPaymentByToken($payload, $amount);
     }
 
-    protected function processPaymentByToken($payment_data, $amount)
+    /**
+     * @param array $paymentData
+     * @param float $amount
+     *
+     * @return array
+     * @throws Exception
+     */
+    protected function processPaymentByToken(array $paymentData, float $amount): array
     {
-
         $merchantAuthentication = $this->getAccess();
         // Set the transaction's refId
-        $refId = 'refpbt'.$payment_data['order_id'];
+        $refId = $paymentData['refId'] ?: 'abc-'. $paymentData['order_id'];
+
         // Create the payment object for a payment nonce
         $opaqueData = new OpaqueDataType();
-        $opaqueData->setDataDescriptor($payment_data['dataDescriptor']);
-        $opaqueData->setDataValue($payment_data['dataValue']);
+        $opaqueData->setDataDescriptor($paymentData['dataDescriptor']);
+        $opaqueData->setDataValue($paymentData['dataValue']);
 
         // Add the payment data to a paymentType object
         $paymentOne = new PaymentType();
         $paymentOne->setOpaqueData($opaqueData);
         // Create order information
         $order = new OrderType();
-        $order->setInvoiceNumber($payment_data['order_id']);
-        $order->setDescription($payment_data['description']);
+        $order->setInvoiceNumber($paymentData['invoice_number'] ?: $paymentData['order_id']);
+        $orderTotals = (array)($paymentData['order_totals'] ?? []);
+        $order->setDescription(
+            $this->buildOrderDescription((string)$paymentData['description'], $orderTotals)
+        );
+        $discount = $this->getDiscountAmount($orderTotals);
+        if ($discount > 0) {
+            $order->setDiscountAmount($discount);
+        }
         // Set the customer's Bill To address
         $customerAddress = new CustomerAddressType();
-        $customerAddress->setFirstName($payment_data['first_name']);
-        $customerAddress->setLastName($payment_data['last_name']);
-        $customerAddress->setAddress(mb_substr($payment_data['address_line1'].' '.$payment_data['address_line2'],0,60));
-        $customerAddress->setCity($payment_data['payment_city']);
-        $customerAddress->setState($payment_data['payment_zone']);
-        $customerAddress->setZip($payment_data['payment_postcode']);
-        $customerAddress->setCountry($payment_data['payment_iso_code_2']);
-        $customerAddress->setPhoneNumber($payment_data['telephone']);
+        $customerAddress->setFirstName($paymentData['first_name']);
+        $customerAddress->setLastName($paymentData['last_name']);
+        $customerAddress->setAddress(mb_substr($paymentData['address_line1'].' '. $paymentData['address_line2'], 0, 60));
+        $customerAddress->setCity($paymentData['payment_city']);
+        $customerAddress->setState($paymentData['payment_zone']);
+        $customerAddress->setZip($paymentData['payment_postcode']);
+        $customerAddress->setCountry($paymentData['payment_iso_code_2']);
+        $customerAddress->setPhoneNumber($paymentData['telephone']);
 
         // Set the customer's Ship To address
-        $ship_address_obj = new AnetAPI\CustomerAddressType();
-        $ship_address_obj->setFirstName($payment_data['first_name']);
-        $ship_address_obj->setLastName($payment_data['last_name']);
-        $ship_address_obj->setAddress(mb_substr($payment_data['shipping_address_1'].' '.$payment_data['shipping_address_2'],0,60));
-        $ship_address_obj->setCity($payment_data['shipping_city']);
-        $ship_address_obj->setState($payment_data['shipping_zone']);
-        $ship_address_obj->setZip($payment_data['shipping_postcode']);
-        $ship_address_obj->setCountry($payment_data['shipping_iso_code_2']);
+        $shippingAddress = new AnetAPI\CustomerAddressType();
+        $shippingAddress->setFirstName($paymentData['first_name']);
+        $shippingAddress->setLastName($paymentData['last_name']);
+        $shippingAddress->setAddress(mb_substr($paymentData['shipping_address_1'].' '. $paymentData['shipping_address_2'], 0, 60));
+        $shippingAddress->setCity($paymentData['shipping_city']);
+        $shippingAddress->setState($paymentData['shipping_zone']);
+        $shippingAddress->setZip($paymentData['shipping_postcode']);
+        $shippingAddress->setCountry($paymentData['shipping_iso_code_2']);
         // Set the customer's identifying information
         $customerData = new CustomerDataType();
         $customerData->setType("individual");
-        $customerData->setId($this->customer->getId());
-        $customerData->setEmail($payment_data['email']);
+        $customerData->setId($paymentData['customer_id']);
+        $customerData->setEmail($paymentData['email']);
         // Add values for transaction settings
         $duplicateWindowSetting = new SettingType();
         $duplicateWindowSetting->setSettingName("duplicateWindow");
-        $duplicateWindowSetting->setSettingValue("60");
+        $duplicateWindowSetting->setSettingValue("4");
         // Create a TransactionRequestType object and add the previous objects to it
         $transactionRequestType = new TransactionRequestType();
-        $t_type = $this->config->get('default_authorizenet_settlement') == 'authcapture'
+        $transactionType = $this->config->get('default_authorizenet_settlement') == 'authcapture'
                     ? "authCaptureTransaction"
                     : 'authOnlyTransaction';
-        $transactionRequestType->setTransactionType($t_type);
+        $transactionRequestType->setTransactionType($transactionType);
         $transactionRequestType->setAmount($amount);
         $transactionRequestType->setOrder($order);
+        $tax = $this->buildExtendedAmount($orderTotals, 'tax', $amount);
+        if ($tax) {
+            $transactionRequestType->setTax($tax);
+        }
+        $shipping = $this->buildExtendedAmount($orderTotals, 'shipping', $amount);
+        if ($shipping) {
+            $transactionRequestType->setShipping($shipping);
+        }
         $transactionRequestType->setPayment($paymentOne);
         $transactionRequestType->setBillTo($customerAddress);
-        $transactionRequestType->setShipTo($ship_address_obj);
+        $transactionRequestType->setShipTo($shippingAddress);
         $transactionRequestType->setCustomer($customerData);
         $transactionRequestType->addToTransactionSettings($duplicateWindowSetting);
         $solutionID = $this->config->get('default_authorizenet_test_mode') ? 'AAA100302' : 'AAA179397';
@@ -312,8 +250,17 @@ class ModelExtensionDefaultAuthorizeNet extends Model
         $solution->setId($solutionID);
         $transactionRequestType->setSolution($solution);
 
-        /*$transactionRequestType->addToUserFields($merchantDefinedField1);
-        $transactionRequestType->addToUserFields($merchantDefinedField2);*/
+        if($paymentData['custom_fields'] && is_array($paymentData['custom_fields'])){
+            foreach($paymentData['custom_fields'] as $key => $value){
+                if(!$key || !isset($value)){
+                    continue;
+                }
+                $merchantDefinedField = new AnetAPI\UserFieldType();
+                $merchantDefinedField->setName($key);
+                $merchantDefinedField->setValue($value);
+                $transactionRequestType->addToUserFields($merchantDefinedField);
+            }
+        }
         // Assemble the complete transaction request
         $request = new CreateTransactionRequest();
         $request->setMerchantAuthentication($merchantAuthentication);
@@ -321,42 +268,53 @@ class ModelExtensionDefaultAuthorizeNet extends Model
         $request->setTransactionRequest($transactionRequestType);
         // Create the controller and get the response
         $controller = new AnetController\CreateTransactionController($request);
-        $endpoint_url = $this->config->get('default_authorizenet_test_mode')
+        $endpointUrl = $this->config->get('default_authorizenet_test_mode')
             ? ANetEnvironment::SANDBOX
             : ANetEnvironment::PRODUCTION;
-        /**
-         * @var AnetApiResponseType $response
-         */
-        $response = $controller->executeWithApiResponse($endpoint_url);
-        if ($response != null) {
-            // Check to see if the API request was successfully received and acted upon
-            $tresponse = $response->getTransactionResponse();
-            if ( ! $tresponse && $this->config->get('default_authorizenet_test_mode')) {
-                $this->log->write(var_export($response, true));
-            }
-            if ($response->getMessages()->getResultCode() == 'Ok') {
-                // Since the API request was successful, look for a transaction response
-                // and parse it to display the results of authorizing the card
-                if ($tresponse != null && $tresponse->getMessages() != null) {
-                    $messages = $tresponse->getMessages();
+        /** @var CreateTransactionResponse $apiResponse */
+        $apiResponse = $controller?->executeWithApiResponse($endpointUrl);
+        
+        if (!$apiResponse) {
+            throw new Exception(
+                __FUNCTION__.': Empty API response: '. var_export($apiResponse, true)
+            );
+        }
 
-                    return [
-                        'response_object' => $tresponse,
-                        'refId'           => $refId,
-                        'refTransId'      => $tresponse->getTransId(),
-                        'auth_code'       => $tresponse->getAuthCode(),
-                        'accountNumber'   => $tresponse->getAccountNumber(),
-                        'accountType'     => $tresponse->getAccountType(),
-                        'response_code'   => $tresponse->getResponseCode(),
-                        'message_code'    => $messages[0]->getCode(),
-                        'description'     => $messages[0]->getDescription(),
-                    ];
-                } else {
-                    return $this->processApiResponse($tresponse, false);
-                }
-                // Or, print errors if the API request wasn't successful
-            } else {
-                return $this->processApiResponse($tresponse, false);
+        // Check to see if the API request was successfully received and acted upon
+        $transactionResponse = $apiResponse->getTransactionResponse();
+        if ( !$transactionResponse ) {
+            throw new Exception(
+                __FUNCTION__.': Empty transaction response: '. var_export($apiResponse, true)
+            );
+        }
+        
+        if ($apiResponse->getMessages()->getResultCode() == 'Ok') {
+            // Since the API request was successful, look for a transaction response
+            // and parse it to display the results of authorizing the card
+            $messageObj = $transactionResponse?->getMessages();
+            if ($messageObj) {
+                $output = $transactionResponse->jsonSerialize();
+                return array_merge(
+                    $output,
+                    [
+                        'refId'        => $refId,
+                        'message_code' => $messageObj[0]?->getCode(),
+                        'description'  => $messageObj[0]?->getDescription(),
+                    ]
+                );
+            }                
+        }
+        $errorsObj = $transactionResponse?->getErrors();
+        if ($errorsObj) {
+            throw new Exception((string)$errorsObj[0]?->getErrorText(), (int)$errorsObj[0]?->getErrorCode());
+        } else {
+            $errorMessage = '';
+            $messages = $transactionResponse?->getMessages();
+            if ( $messages && $messages[0]) {
+                $errorMessage = $messages[0]?->getMessage();
+            }
+            if ($errorMessage) {
+                throw new Exception($errorMessage);
             }
         }
 
@@ -364,109 +322,107 @@ class ModelExtensionDefaultAuthorizeNet extends Model
     }
 
     /**
-     * @param int $customer_authorizenet_id
-     * @param int $payment_profile_id
-     * @param float $amount
-     * @param array $payment_data
+     * Adds the order totals breakdown to the transaction description.
+     * Tax, shipping and discount are also sent in the dedicated API fields, but fees and balance do not have them,
+     * so description is the only place where all totals can be shown.
      *
-     * @return array|ANetApiResponseType
-     * @throws AException
+     * @param string $description
+     * @param array $orderTotals - rows of the order_totals table
+     *
+     * @return string - max 255 chars (API limit)
      */
-    protected function chargeCustomerProfile(
-        $customer_authorizenet_id,
-        $payment_profile_id,
-        $amount,
-        $payment_data
-    ){
-        $merchantAuthentication = $this->getAccess();
-
-        // Set the transaction's refId
-        $refId = 'refcpp'.$payment_data['order_id'];
-        $profile_2_charge = new CustomerProfilePaymentType();
-        $profile_2_charge->setCustomerProfileId($customer_authorizenet_id);
-        $payment_profile = new PaymentProfileType();
-        $payment_profile->setPaymentProfileId($payment_profile_id);
-        $profile_2_charge->setPaymentProfile($payment_profile);
-        $t_request_type = new TransactionRequestType();
-        $t_type = $this->config->get('default_authorizenet_settlement') == 'authcapture'
-                    ? "authCaptureTransaction"
-                    : 'authOnlyTransaction';
-        $t_request_type->setTransactionType($t_type);
-        $t_request_type->setAmount($amount);
-        $t_request_type->setProfile($profile_2_charge);
-
-        // Set the customer's Ship To address
-        $ship_address_obj = new CustomerAddressType();
-        $ship_address_obj->setFirstName($payment_data['first_name']);
-        $ship_address_obj->setLastName($payment_data['last_name']);
-        $ship_address_obj->setAddress(mb_substr($payment_data['shipping_address_1'].' '.$payment_data['shipping_address_2'],0,60));
-        $ship_address_obj->setCity($payment_data['shipping_city']);
-        $ship_address_obj->setState($payment_data['shipping_zone']);
-        $ship_address_obj->setZip($payment_data['shipping_postcode']);
-        $ship_address_obj->setCountry($payment_data['shipping_iso_code_2']);
-
-        $t_request_type->setShipTo($ship_address_obj);
-        $t_request_type->setPoNumber($payment_data['order_id']);
-
-        $request = new CreateTransactionRequest();
-        $request->setMerchantAuthentication($merchantAuthentication);
-        $request->setRefId($refId);
-        $request->setTransactionRequest($t_request_type);
-        $controller = new CreateTransactionController($request);
-        $endpoint_url = $this->config->get('default_authorizenet_test_mode')
-            ? ANetEnvironment::SANDBOX
-            : ANetEnvironment::PRODUCTION;
-        $response = $controller->executeWithApiResponse($endpoint_url);
-        if ($response != null) {
-            if ($response->getMessages()->getResultCode() == 'Ok') {
-                /**
-                 * @var TransactionResponseType $tresponse
-                 */
-                $tresponse = $response->getTransactionResponse();
-                if ($tresponse != null && $tresponse->getMessages() != null) {
-                    $messages = $tresponse->getMessages();
-
-                    return [
-                        'response_object' => $tresponse,
-                        'refId'           => $refId,
-                        'refTransId'      => $tresponse->getTransId(),
-                        'auth_code'       => $tresponse->getAuthCode(),
-                        'accountNumber'   => $tresponse->getAccountNumber(),
-                        'accountType'     => $tresponse->getAccountType(),
-                        'response_code'   => $tresponse->getResponseCode(),
-                        'message_code'    => $messages[0]->getCode(),
-                        'description'     => $messages[0]->getDescription(),
-                    ];
-                } else {
-                    return $this->processApiResponse($tresponse, false);
-                }
-            } else {
-                $tresponse = $response->getTransactionResponse();
-
-                return $this->processApiResponse($tresponse, false);
-            }
+    protected function buildOrderDescription(string $description, array $orderTotals): string
+    {
+        $parts = [];
+        foreach ($orderTotals as $row) {
+            $parts[] = mb_substr($this->cleanTotalTitle($row['title']), 0, 40)
+                .': '.number_format((float)$row['value'], 2, '.', '');
         }
-
-        return ['error' => 'Error: Method '.__METHOD__.' result. No response returned.'];
+        if ($parts) {
+            $description .= ' | '.implode('; ', $parts);
+        }
+        return mb_substr($description, 0, 255);
     }
 
     /**
-     * @param TransactionResponseType | AnetApiResponseType $api_response
+     * Sums discounts of the order (coupons and promotions)
+     *
+     * @param array $orderTotals - rows of the order_totals table
+     *
+     * @return float - positive value of discount
+     */
+    protected function getDiscountAmount(array $orderTotals): float
+    {
+        $sum = 0.0;
+        foreach ($orderTotals as $row) {
+            if (in_array($row['type'], ['discount', 'promotion'])) {
+                // discounts are stored as negative values
+                $sum -= (float)$row['value'];
+            }
+        }
+        return round($sum, 2);
+    }
+
+    /**
+     * Sums order totals of the given type (there can be a few taxes in the order)
+     *
+     * @param array $orderTotals - rows of the order_totals table
+     * @param string $type - tax or shipping
+     * @param float $maxAmount - transaction amount
+     *
+     * @return ExtendedAmountType|null
+     */
+    protected function buildExtendedAmount(array $orderTotals, string $type, float $maxAmount): ?ExtendedAmountType
+    {
+        $sum = 0.0;
+        $titles = [];
+        foreach ($orderTotals as $row) {
+            if ($row['type'] == $type) {
+                $sum += (float)$row['value'];
+                $titles[] = $this->cleanTotalTitle($row['title']);
+            }
+        }
+        $sum = round($sum, 2);
+        // API does not accept negative values. Part of the order can be paid by balance,
+        // do not send value greater than the transaction amount
+        if (!$titles || $sum < 0 || $sum > $maxAmount) {
+            return null;
+        }
+
+        $output = new ExtendedAmountType();
+        $output->setAmount($sum);
+        $output->setName(ucfirst($type));
+        $output->setDescription(mb_substr(implode(', ', $titles), 0, 255));
+        return $output;
+    }
+
+    /**
+     * @param string|null $title
+     *
+     * @return string
+     */
+    protected function cleanTotalTitle(?string $title): string
+    {
+        return rtrim(trim(strip_tags(html_entity_decode((string)$title, ENT_QUOTES, 'UTF-8'))), ': ');
+    }
+
+    /**
+     * @param TransactionResponseType | AnetApiResponseType $apiResponse
      * @param string $mode
      *
      * @return array
      * @throws AException
      */
-    protected function processApiResponse($api_response, $mode = 'exception')
+    protected function processApiResponse($apiResponse, $mode = 'exception')
     {
         $output = [];
 
-        if (method_exists($api_response, 'getErrors') && $api_response->getErrors() != null) {
-            $errors = $api_response->getErrors();
+        if (method_exists($apiResponse, 'getErrors') && $apiResponse->getErrors() != null) {
+            $errors = $apiResponse->getErrors();
             $output['error'] = $errors[0]->getErrorText();
             $output['code'] = $errors[0]->getErrorCode();
         } else {
-            $messages = $api_response->getMessages();
+            $messages = $apiResponse->getMessages();
             if ( ! is_array($messages)) {
                 $messages = $messages->getMessage();
             }
@@ -475,7 +431,6 @@ class ModelExtensionDefaultAuthorizeNet extends Model
                 $output['code'] = $messages[0]->getCode();
             }
         }
-
 
         if ($output) {
             $err = new AError('Authorize.net:'.var_export($output, true));
@@ -488,5 +443,4 @@ class ModelExtensionDefaultAuthorizeNet extends Model
 
         return $output;
     }
-
 }

@@ -182,7 +182,7 @@ class AIM
         ];
         //returns all drivers for admin side settings page
         if (has_value($filter_arr['status'])) {
-            $filter['status'] = (int)$filter_arr['status'];
+            $filter['status'] = (int) $filter_arr['status'];
         }
 
         $extensions = $this->extensions->getExtensionsList($filter);
@@ -219,7 +219,6 @@ class AIM
                 /** @noinspection PhpIncludeInspection */
                 include_once(DIR_EXT . $driver_txt_id . DS . 'core' . DS . 'lib' . DS . $driver_txt_id . '.php');
             } catch (Exception $e) {
-
             }
             $classname = preg_replace('/[^a-zA-Z]/', '', $driver_txt_id);
 
@@ -308,8 +307,8 @@ class AIM
                 //email notifications always enabled
                 $protocol_status = 1;
             } else {
-                if ((int)$this->config->get('config_storefront_' . $protocol . '_status')
-                    || (int)$this->config->get('config_admin_' . $protocol . '_status')
+                if ((int) $this->config->get('config_storefront_' . $protocol . '_status')
+                    || (int) $this->config->get('config_admin_' . $protocol . '_status')
                 ) {
                     $protocol_status = 1;
                 } else {
@@ -334,7 +333,9 @@ class AIM
 
                 if (!$this->config->get($driver_txt_id . '_status')) {
                     $error =
-                        new AError('Cannot send notification. Communication driver ' . $driver_txt_id . ' is disabled!');
+                        new AError(
+                            'Cannot send notification. Communication driver ' . $driver_txt_id . ' is disabled!'
+                        );
                     $error->toLog()->toMessages();
                     continue;
                 }
@@ -367,7 +368,7 @@ class AIM
             }
 
             $store_name = $this->config->get('store_name') . ": ";
-            if (!empty($sendpoint_data[0])) {
+            if (!empty($sendpoint_data[0]) && !empty($msg_details[0])) {
                 //send notification to customer, check if selected or forced
                 $force_arr = $sendpoint_data[0]['force_send'];
                 $forced = false;
@@ -384,7 +385,7 @@ class AIM
                         }
                         $message = $this->_process_message_text($message);
 
-                        $to = $this->getCustomerURI($protocol, (int)$this->customer->getId());
+                        $to = $this->getCustomerURI($protocol, (int) $this->customer->getId());
                         if ($message && $to) {
                             //use safe call
                             try {
@@ -456,8 +457,8 @@ class AIM
                 foreach ($protocols as $protocol) {
                     if ($guest_data[$protocol]) {
                         //allow to send notifications only when it allowed by global IM settings
-                        if ((int)$this->config->get('config_storefront_' . $protocol . '_status')
-                            && (int)$this->config->get('config_im_guest_' . $protocol . '_status')
+                        if ((int) $this->config->get('config_storefront_' . $protocol . '_status')
+                            && (int) $this->config->get('config_im_guest_' . $protocol . '_status')
                         ) {
                             $protocol_status = 1;
                         } else {
@@ -477,7 +478,7 @@ class AIM
             $sql = "SELECT DISTINCT odt.`type_id`, odt.`name` as protocol, od.data
                     FROM " . $this->db->table('order_data_types') . " odt
                     LEFT JOIN " . $this->db->table('order_data') . " od
-                        ON (od.type_id = odt.type_id AND od.order_id = '" . (int)$this->session->data['order_id'] . "')
+                        ON (od.type_id = odt.type_id AND od.order_id = '" . (int) $this->session->data['order_id'] . "')
                     WHERE odt.`name` IN ('" . implode("', '", $p) . "')";
             $result = $this->db->query($sql);
 
@@ -485,7 +486,7 @@ class AIM
                 foreach ($result->rows as $row) {
                     $guest_data = unserialize($row['data']);
                     foreach ($sendpoints as $sendpoint => $r) {
-                        $settings[$sendpoint][$row['protocol']] = (int)$guest_data['status'];
+                        $settings[$sendpoint][$row['protocol']] = (int) $guest_data['status'];
                     }
                 }
             }
@@ -522,8 +523,8 @@ class AIM
      */
     public function getCustomerURI($protocol, $customer_id = 0, $order_id = 0)
     {
-        $customer_id = (int)$customer_id;
-        $order_id = (int)$order_id ?: (int)$this->session->data['order_id'];
+        $customer_id = (int) $customer_id;
+        $order_id = (int) $order_id ? : (int) $this->session->data['order_id'];
 
         //for registered customers - get address from database
         if ($customer_id && !$order_id) {
@@ -569,7 +570,7 @@ class AIM
                 WHERE un.protocol='" . $this->db->escape($protocol) . "'
                     AND un.sendpoint = '" . $this->db->escape($sendpoint) . "'
                     AND un.section = '" . $section . "'
-                    AND un.store_id = '" . (int)$this->config->get('config_store_id') . "'";
+                    AND un.store_id = '" . (int) $this->config->get('config_store_id') . "'";
         $result = $this->db->query($sql);
         foreach ($result->rows as $row) {
             $uri = trim($row['uri']);

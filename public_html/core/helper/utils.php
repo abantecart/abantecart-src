@@ -170,46 +170,45 @@ function is_multi($array)
  * Function convert input text to alphanumeric string for SEO URL use
  * if optional parameter object_key_name (product, category, content, etc.) given function will return a unique SEO keyword
  *
- * @param string $string_value
- * @param string $object_key_name
- * @param int $object_id
+ * @param string $seoKeyword
+ * @param string $objectKeyName - product, category, content e.t.c. or query string
+ * @param int $objectId
  *
  * @return string
  * @throws AException
  */
-function SEOEncode($string_value, $object_key_name = '', $object_id = 0)
+function SEOEncode(string $seoKeyword, $objectKeyName = '', $objectId = 0)
 {
-    $seo_key = html_entity_decode($string_value, ENT_QUOTES, 'UTF-8');
-    $seo_key = preg_replace('/[^\pL\p{Zs}0-9\s\-_]+/u', '', $seo_key);
-    $seo_key = trim(mb_strtolower($seo_key));
-    $seo_key = str_replace(' ', SEO_URL_SEPARATOR, $seo_key);
-    if (!$object_key_name) {
-        return $seo_key;
+    $seoKey = html_entity_decode($seoKeyword, ENT_QUOTES, 'UTF-8');
+    $seoKey = preg_replace('/[^\pL\p{Zs}0-9\s\-_]+/u', '', $seoKey);
+    $seoKey = trim(mb_strtolower($seoKey));
+    $seoKey = str_replace(' ', SEO_URL_SEPARATOR, $seoKey);
+    if (!$objectKeyName) {
+        return $seoKey;
     } else {
         //if $object_key_name given - check is seo-key unique and return unique
-        return getUniqueSeoKeyword($seo_key, $object_key_name, $object_id);
+        return getUniqueSeoKeyword($seoKey, $objectKeyName, $objectId);
     }
 }
 
 /**
- * @param string $seo_key
- * @param string $object_key_name
- * @param int $object_id
+ * @param string $seoKeyword
+ * @param string $objectKeyName
+ * @param int $objectId
  *
  * @return string
  * @throws AException
  */
-function getUniqueSeoKeyword($seo_key, $object_key_name = '', $object_id = 0)
+function getUniqueSeoKeyword(string $seoKeyword, string $objectKeyName = '', int $objectId = 0)
 {
-    $object_id = (int) $object_id;
     $registry = Registry::getInstance();
     $db = $registry->get('db');
     $sql = "SELECT `keyword`
             FROM " . $db->table('url_aliases') . "
-            WHERE `keyword` like '" . $db->escape($seo_key) . "%'";
-    if ($object_id) {
+            WHERE `keyword` like '" . $db->escape($seoKeyword) . "%'";
+    if ($objectId || str_contains($objectKeyName,'&')) {
         // exclude keyword of given object (product, category, content, etc.)
-        $sql .= " AND query<>'" . $db->escape($object_key_name) . "=" . $object_id . "'";
+        $sql .= " AND query<>'" . $db->escape($objectKeyName . ($objectId ? "=" . $objectId : '')) . "'";
     }
 
     $result = $db->query($sql);
@@ -219,12 +218,12 @@ function getUniqueSeoKeyword($seo_key, $object_key_name = '', $object_id = 0)
     );
 
     $i = 0;
-    while (in_array($seo_key, $kList) && $i < 20) {
-        $seo_key = $seo_key . SEO_URL_SEPARATOR . ($object_id ? : $i);
+    while (in_array($seoKeyword, $kList) && $i < 20) {
+        $seoKeyword = $seoKeyword . SEO_URL_SEPARATOR . ($objectId ? : $i);
         $i++;
     }
 
-    return $seo_key;
+    return $seoKeyword;
 }
 
 /*
@@ -295,7 +294,7 @@ function versionCompare($version1, $version2, $operator)
         if (isset($version2[$i])) {
             $version2[$i] = (int) $version2[$i];
         } else {
-            $version2[$i] = $i == 2 ? (int) $version1[$i] : 99;
+            $version2[$i] = $i == 2 ? $version1[$i] : 99;
         }
         $i++;
     }
@@ -313,33 +312,17 @@ function versionCompare($version1, $version2, $operator)
 
 function getTextUploadError($error)
 {
-    switch ($error) {
-        case UPLOAD_ERR_INI_SIZE:
-            $error_txt = 'The uploaded file exceeds the upload_max_filesize directive in php.ini (now '
-                . ini_get('upload_max_filesize') . ')';
-            break;
-        case UPLOAD_ERR_FORM_SIZE:
-            $error_txt = 'The uploaded file exceeds the MAX_FILE_SIZE directive that was specified in the HTML form';
-            break;
-        case UPLOAD_ERR_PARTIAL:
-            $error_txt = 'The uploaded file was only partially uploaded';
-            break;
-        case UPLOAD_ERR_NO_FILE:
-            $error_txt = 'No file was uploaded';
-            break;
-        case UPLOAD_ERR_NO_TMP_DIR:
-            $error_txt = 'Missing a php temporary folder';
-            break;
-        case UPLOAD_ERR_CANT_WRITE:
-            $error_txt = 'Failed to write file to disk';
-            break;
-        case UPLOAD_ERR_EXTENSION:
-            $error_txt = 'File upload stopped by php-extension';
-            break;
-        default:
-            $error_txt = 'Some problem happen with file upload. Check error log for more information';
-    }
-    return $error_txt;
+    return match ($error) {
+        UPLOAD_ERR_INI_SIZE => 'The uploaded file exceeds the upload_max_filesize directive in php.ini (now '
+            . ini_get('upload_max_filesize') . ')',
+        UPLOAD_ERR_FORM_SIZE => 'The uploaded file exceeds the MAX_FILE_SIZE directive that was specified in the HTML form',
+        UPLOAD_ERR_PARTIAL => 'The uploaded file was only partially uploaded',
+        UPLOAD_ERR_NO_FILE => 'No file was uploaded',
+        UPLOAD_ERR_NO_TMP_DIR => 'Missing a php temporary folder',
+        UPLOAD_ERR_CANT_WRITE => 'Failed to write file to disk',
+        UPLOAD_ERR_EXTENSION => 'File upload stopped by php-extension',
+        default => 'Some problem happen with file upload. Check error log for more information',
+    };
 }
 
 /*
@@ -550,15 +533,25 @@ function getExtensionConfigXml($extension_txt_id)
         $firstNode = $fst->getElementsByTagName('item')->item(0);
     }
 
+    // exclude extension's own folder from the "*" pattern
+    $excludeSelf = fn(string $path) => !str_starts_with($path, DIR_EXT . $extension_txt_id . DS);
+    $extPattern = DIR_EXT . '*' . DS . 'core' . DS . 'extension' . DS . $ext_configs->type . DS;
+
     $xml_files = [
-        'top'    => [
-            DIR_CORE . 'extension' . DS . 'default' . DS . 'config_top.xml',
-            DIR_CORE . 'extension' . DS . $ext_configs->type . DS . 'config_top.xml',
-        ],
-        'bottom' => [
-            DIR_CORE . 'extension' . DS . 'default' . DS . 'config_bottom.xml',
-            DIR_CORE . 'extension' . DS . $ext_configs->type . DS . 'config_bottom.xml',
-        ],
+        'top'    => array_merge(
+            [
+                DIR_CORE . 'extension' . DS . 'default' . DS . 'config_top.xml',
+                DIR_CORE . 'extension' . DS . $ext_configs->type . DS . 'config_top.xml',
+            ],
+            array_filter(glob($extPattern . 'config_top.xml') ?: [], $excludeSelf)
+        ),
+        'bottom' => array_merge(
+            [
+                DIR_CORE . 'extension' . DS . 'default' . DS . 'config_bottom.xml',
+                DIR_CORE . 'extension' . DS . $ext_configs->type . DS . 'config_bottom.xml',
+            ],
+            array_filter(glob($extPattern . 'config_bottom.xml') ?: [], $excludeSelf)
+        ),
     ];
 
     // then loop for all additional xml-config-files
@@ -630,6 +623,7 @@ function getExtensionConfigXml($extension_txt_id)
  * @param array $data data for writing into new session storage
  *
  * @return bool
+ * @throws AException
  */
 function startStorefrontSession($user_id, $data = [])
 {
@@ -838,38 +832,24 @@ function gzip($src, $level = 5, $dst = false)
 }
 
 /**
- * Generate random word
+ * Generate random word using cryptographically secure generator.
+ * All characters of the alphabet have equal probability.
  *
- * @param $length int  - {word length}
+ * @param int $length word length
+ * @param bool $lowerCase use only digits and lowercase Latin letters
  *
  * @return string
+ * @throws Exception
  */
-function randomWord($length = 4)
+function randomWord(int $length = 4, bool $lowerCase = false): string
 {
-    $new_code_length = 0;
-    $new_code = '';
-    $a = $b = 0;
-    while ($new_code_length < $length) {
-        $x = 1;
-        $y = 3;
-        $part = rand($x, $y);
-        if ($part == 1) {// Numbers
-            $a = 48;
-            $b = 57;
-        }
-        if ($part == 2) {// UpperCase
-            $a = 65;
-            $b = 90;
-        }
-        if ($part == 3) {// LowerCase
-            $a = 97;
-            $b = 122;
-        }
-        $code_part = chr(rand($a, $b));
-        $new_code_length = $new_code_length + 1;
-        $new_code = $new_code . $code_part;
+    $alphabet = '0123456789abcdefghijklmnopqrstuvwxyz' . ($lowerCase ? '' : 'ABCDEFGHIJKLMNOPQRSTUVWXYZ');
+    $max = strlen($alphabet) - 1;
+    $output = '';
+    for ($i = 0; $i < $length; $i++) {
+        $output .= $alphabet[random_int(0, $max)];
     }
-    return $new_code;
+    return $output;
 }
 
 /**
@@ -952,22 +932,56 @@ function canChangeExecTime()
     }
 }
 
+/**
+ * Converts php.ini shorthand size notation (e.g. "128M", "2G", "512k") into bytes.
+ * Values "0" and "-1" (unlimited) are returned as is.
+ *
+ * @param string|int|false $value
+ *
+ * @return int
+ */
+function iniSizeToBytes($value)
+{
+    $value = trim((string) $value);
+    if ($value === '') {
+        return 0;
+    }
+    $number = (int) $value;
+    switch (strtolower(substr($value, -1))) {
+        case 'g':
+            return $number * 1073741824;
+        case 'm':
+            return $number * 1048576;
+        case 'k':
+            return $number * 1024;
+        default:
+            return $number;
+    }
+}
+
 function getMemoryLimitInBytes()
 {
-    $size_str = ini_get('memory_limit');
-    switch (substr($size_str, -1)) {
-        case 'M':
-        case 'm':
-            return (int) $size_str * 1048576;
-        case 'K':
-        case 'k':
-            return (int) $size_str * 1024;
-        case 'G':
-        case 'g':
-            return (int) $size_str * 1073741824;
-        default:
-            return $size_str;
-    }
+    return iniSizeToBytes(ini_get('memory_limit'));
+}
+
+/**
+ * Returns max size of a file that can be uploaded based on php directives
+ * upload_max_filesize and post_max_size. Returns 0 when no limit is set.
+ *
+ * @return int
+ */
+function getMaxUploadSizeInBytes()
+{
+    $limits = array_filter(
+        [
+            iniSizeToBytes(ini_get('upload_max_filesize')),
+            iniSizeToBytes(ini_get('post_max_size')),
+        ],
+        function ($v) {
+            return $v > 0;
+        }
+    );
+    return $limits ? min($limits) : 0;
 }
 
 function is_valid_url($validate_url)
@@ -1083,18 +1097,16 @@ function make_writable_path($path)
     if (empty($path)) {
         return false;
     } else {
-        if (is_writable_dir($path)) {
-            return true;
-        } else {
+        if (!is_writable_dir($path)) {
             //recurse if parent directory does not exist
             $parent = dirname($path);
             if (strlen($parent) > 1 && !file_exists($parent)) {
                 make_writable_path($parent);
             }
             mkdir($path, 0777, true);
-            chmod($path, 0777);
-            return true;
+            return chmod($path, 0777);
         }
+        return true;
     }
 }
 
@@ -1245,7 +1257,13 @@ function check_resize_image($orig_image, $new_image, $width, $height, $quality)
     return $new_image;
 }
 
-function redirect($url)
+/**
+ * @param string $url
+ * @param int $code HTTP status code, e.g. 301 for permanent redirect
+ *
+ * @return false|void
+ */
+function redirect($url, int $code = 302)
 {
     if (Registry::getInstance()->get('forbid_redirects')) {
         exit('Redirected to  ' . $url);
@@ -1254,7 +1272,7 @@ function redirect($url)
     if (!$url) {
         return false;
     }
-    header('Location: ' . str_replace('&amp;', '&', $url));
+    header('Location: ' . str_replace('&amp;', '&', $url), true, $code);
     exit;
 }
 
@@ -1384,7 +1402,6 @@ function isExtensionSupportsCart($versions)
 
     foreach ($versions as $item) {
         $version = (string) $item;
-        $versions[] = $version;
         $subVersionArray = explode('.', preg_replace('/[^0-9.]/', '', $version));
         $full_check = versionCompare($version, VERSION, '<=');
         $minor_check = !$minor_check
@@ -1600,7 +1617,7 @@ function renderDefaultRatingStars($value, $text)
 function generateOrderToken($orderId, $email, $secToken = '')
 {
     $registry = Registry::getInstance();
-    $enc = new AEncryption($registry->get('config')->get('encryption_key'));
+    $enc = new AEncryption((string)$registry->get('config')->get('encryption_key'));
     /** @var ModelCheckoutFastCheckout $mdl */
     $mdl = $registry->get('load')->model('checkout/fast_checkout', 'storefront');
     $secToken = $secToken ? : genToken(32);
@@ -1613,16 +1630,22 @@ function generateOrderToken($orderId, $email, $secToken = '')
  *
  * @return array
  */
-function filterIntegerIdList(?array $list = [])
+function filterIntegerIdList(?array $list = []): array
 {
-    return array_unique(
-        array_filter(
-            array_map(
-                'intval',
-                array_map('trim', (array) $list)
-            )
-        )
-    );
+    $result = [];
+    foreach ((array) $list as $item) {
+        if (is_int($item)) {
+            $id = $item;
+        } elseif (is_string($item) && preg_match('/^\s*\d+\s*$/', $item)) {
+            $id = (int) $item;
+        } else {
+            continue;
+        }
+        if ($id > 0) {
+            $result[$id] = $id;
+        }
+    }
+    return array_values($result);
 }
 
 /**
@@ -1762,9 +1785,7 @@ function regexForHtmlPattern(?string $regex): ?string
     $regex = str_replace('\w', '[a-zA-Z0-9_]', $regex);
     $regex = str_replace('\D', '[^0-9]', $regex);
     $regex = str_replace('\S', '[^ ]', $regex);
-    $regex = str_replace('\W', '[^a-zA-Z0-9_]', $regex);
-
-    return $regex;
+    return str_replace('\W', '[^a-zA-Z0-9_]', $regex);
 }
 
 /**
@@ -1794,4 +1815,35 @@ function canBuyProduct(string|int|null $productStockCheckout, int $inStock = 0)
         : Registry::getInstance()->get('config')->get('config_stock_checkout')
     );
     return $inStock || $stockCheckout;
+}
+
+function moveUploadedFile(string $tmpName, string $destination): bool
+{
+    //Note: file_exists call needed for warm-up of inodes on some hosts
+    return file_exists($tmpName) && move_uploaded_file($tmpName, $destination);
+}
+
+/**
+ * Replaces objects (e.g. Registry references) with their class names
+ * to keep log entries limited to plain data.
+ *
+ * @param mixed $value
+ *
+ * @return mixed
+ */
+function sanitizeForLog(mixed $value): mixed
+{
+    if (is_object($value)) {
+        return '(object) ' . get_class($value);
+    }
+    if (is_array($value)) {
+        foreach ($value as $k => $v) {
+            $value[$k] = sanitizeForLog($v);
+        }
+    }
+    return $value;
+}
+function isInsecureHttpUrl(string $url): bool
+{
+    return str_starts_with($url, 'http://');
 }

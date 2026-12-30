@@ -1,6 +1,6 @@
 <?php include($tpl_common_dir . 'action_confirm.tpl'); ?>
 
-<?php echo $setting_tabs ?>
+<?php echo $tabs ?>
 <div id="content" class="panel panel-default">
 
     <div class="panel-heading col-xs-12">
@@ -143,7 +143,7 @@
                         echo '<div id="settingFrm_config_'.$name.'_fld">'.$field.'</div>';
                         break;
                     default:
-                        echo $field;
+                        echo $field->type == 'html_template' ? $field->html : $field;
                 } ?>
             </div>
             <?php if (!empty($error[$name])) { ?>

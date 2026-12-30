@@ -1,23 +1,22 @@
 <?php
-
-/*------------------------------------------------------------------------------
-  $Id$
-
-  AbanteCart, Ideal OpenSource Ecommerce Solution
-  http://www.AbanteCart.com
-
-  Copyright © 2011-2020 Belavier Commerce LLC
-
-  This source file is subject to Open Software License (OSL 3.0)
-  License details is bundled with this package in the file LICENSE.txt.
-  It is also available at this URL:
-  <http://www.opensource.org/licenses/OSL-3.0>
-
- UPGRADE NOTE:
-   Do not edit or add to this file if you wish to upgrade AbanteCart to newer
-   versions in the future. If you wish to customize AbanteCart for your
-   needs please refer to http://www.AbanteCart.com for more information.
-------------------------------------------------------------------------------*/
+/*
+ *   $Id$
+ *
+ *   AbanteCart, Ideal OpenSource Ecommerce Solution
+ *   http://www.AbanteCart.com
+ *
+ *   Copyright © 2011-2026 Belavier Commerce LLC
+ *
+ *   This source file is subject to Open Software License (OSL 3.0)
+ *   License details are bundled with this package in the file LICENSE.txt.
+ *   It is also available at this URL:
+ *   <http://www.opensource.org/licenses/OSL-3.0>
+ *
+ *  UPGRADE NOTE:
+ *    Do not edit or add to this file if you wish to upgrade AbanteCart to newer
+ *    versions in the future. If you wish to customize AbanteCart for your
+ *    needs, please refer to http://www.AbanteCart.com for more information.
+ */
 if (!defined('DIR_CORE') || !IS_ADMIN) {
     header('Location: static_pages/');
 }
@@ -30,7 +29,7 @@ class ControllerResponsesCatalogDownloadListing extends AController
      * response method, if response type is html - it send jqgrid, otherwise - json-data for grid
      *
      */
-    public function Main()
+    public function main()
     {
         //init controller data
         $this->extensions->hk_InitData($this, __FUNCTION__);
@@ -46,7 +45,7 @@ class ControllerResponsesCatalogDownloadListing extends AController
         $this->response->setOutput($this->data['response']);
     }
 
-    private function _html_response()
+    protected function _html_response()
     {
         $this->loadLanguage('catalog/download');
         $form_name = isset($this->request->get['form_name']) ? $this->request->get['form_name'] : 'SharedFrm';
@@ -132,7 +131,7 @@ class ControllerResponsesCatalogDownloadListing extends AController
         $excludes = $this->session->data['multivalue_excludes'];
 
         $grid_filter_params = ['name'];
-        // if need to show all downloads of product
+        // if you need to show all downloads of product
         if ($this->request->get['product_id']) {
             $additional_filter_string = (sizeof($excludes)
                 ? "AND p2d.download_id NOT IN (".implode(', ', $excludes).")"

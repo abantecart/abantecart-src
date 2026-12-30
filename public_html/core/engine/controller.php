@@ -1,11 +1,12 @@
 <?php
+
 /*
  *   $Id$
  *
  *   AbanteCart, Ideal OpenSource Ecommerce Solution
  *   http://www.AbanteCart.com
  *
- *   Copyright © 2011-2025 Belavier Commerce LLC
+ *   Copyright © 2011-2026 Belavier Commerce LLC
  *
  *   This source file is subject to Open Software License (OSL 3.0)
  *   License details are bundled with this package in the file LICENSE.txt.
@@ -208,7 +209,13 @@ abstract class AController
     {
         $vars = get_object_vars($this);
         foreach ($vars as $key => $val) {
-            $this->$key = null;
+            if (is_array($this->$key)) {
+                $this->$key = [];
+            } elseif (is_object($this->$key)) {
+                $this->$key = null;
+            } else {
+                $this->$key = null;
+            }
         }
     }
 
@@ -316,11 +323,11 @@ abstract class AController
         foreach ($this->children as $block) {
             if (!empty($block['position'])) {
                 //assign count based on position (currently div. by 10)
-                if ((int)$block['position'] % 10 == 0) {
-                    $blocks[(int)($block['position'] / 10 - 1)] =
-                        $block['block_txt_id'] . '_' . (int)$block['instance_id'];
+                if ((int) $block['position'] % 10 == 0) {
+                    $blocks[(int) ($block['position'] / 10 - 1)] =
+                        $block['block_txt_id'] . '_' . (int) $block['instance_id'];
                 } else {
-                    $blocks[] = $block['block_txt_id'].'_'.$block['instance_id'];
+                    $blocks[] = $block['block_txt_id'] . '_' . $block['instance_id'];
                 }
             }
         }
@@ -391,7 +398,7 @@ abstract class AController
                     $block_details = $this->layout->getBlockDetails($this->instance_id);
                     $excluded_blocks = ['common/head'];
 
-                    if (!empty($this->instance_id) && (string)$this->instance_id != '0'
+                    if (!empty($this->instance_id) && (string) $this->instance_id != '0'
                         && !in_array($block_details['controller'], $excluded_blocks)
                     ) {
                         if (!empty($this->parent_controller)) {
@@ -416,7 +423,7 @@ abstract class AController
                             $debug_output = $debug_wrapper->dispatchGetOutput();
                             $output = trim($this->view->getOutput());
                             if ($output) {
-                                //TODO: think to move this part into js. Debug wrapper div breaks css cascade!
+                                //TODO: think to move this part into js. Debug wrapper div breaks CSS cascade!
                                 $output = '<div class="block_tmpl_wrapper">' . $output . $debug_output . '</div>';
                             }
                             $this->view->setOutput($output);
@@ -464,7 +471,7 @@ abstract class AController
         if (!empty ($this->parent_controller)) {
             $this->parent_controller->view->append($variable, $value);
         } else {
-            $wrn = new AWarning('Parent controller called does not exist in '.get_class($this));
+            $wrn = new AWarning('Parent controller called does not exist in ' . get_class($this));
             $wrn->toDebug();
         }
     }
@@ -537,12 +544,18 @@ abstract class AController
             }
             case 3:
             { //allow who purchase
-                $this->loadModel('checkout/order');
-                if (!$this->customer || !$this->customer->isLogged() || !$this->customer->getId()
-                    || !(int)$productId) {
+                $productId = (int) $productId;
+                if (!$this->customer
+                    || !$this->customer->isLogged()
+                    || !$this->customer->getId()
+                    || !$productId) {
                     return false;
                 }
-                return $this->model_checkout_order->productIsPurchasedByCustomer($this->customer->getId(), $productId);
+                $this->loadModel('checkout/order');
+                return $this->model_checkout_order->productIsPurchasedByCustomer(
+                    (int) $this->customer->getId(),
+                    $productId
+                );
             }
             default:
                 return false;
@@ -556,6 +569,12 @@ abstract class AController
         }
         if ($this->config->get('config_maintenance') && isset($this->session->data['merchant'])) {
             $this->view->assign('maintenance_warning', $this->language->get('text_maintenance_notice'));
+        }
+        if (in_array($this->config->get('config_system_check'), [0, 2])) {
+            $this->view->assign('system_check_warning', $this->language->get('text_system_check_notice'));
+        }
+        if ($this->config->get('config_debug_level') >= 2) {
+            $this->view->assign('debug_warning', $this->language->get('text_debug_notice'));
         }
 
         if (isset($this->session->data['merchant'])) {
@@ -580,7 +599,7 @@ abstract class AController
     {
         $default_sorting = $this->config->get('config_product_default_sort_order');
         $this->data['sorts'] = [
-            $default_sorting => $this->language->get('text_default'),
+            $default_sorting => $this->language->get('text_best_match'),
             'name-ASC'       => $this->language->get('text_sorting_name_asc'),
             'name-DESC'      => $this->language->get('text_sorting_name_desc'),
             'price-ASC'      => $this->language->get('text_sorting_price_asc'),
@@ -597,9 +616,9 @@ abstract class AController
     protected function prepareProductSortingParameters(?array $options = [])
     {
         $request = $this->request->get;
-        $page = (int)$request['page'] ?: 1;
-        $limit = (int)$request['limit'] ?: $this->config->get('config_catalog_limit');
-        $sorting_href = $request['sort'];
+        $page = (int) $request['page'] ? : 1;
+        $limit = (int) $request['limit'] ? : $this->config->get('config_catalog_limit');
+        $sorting_href = (string) $request['sort'];
         if (!$this->data['sorts']) {
             $this->prepareProductListingParameters();
         }
@@ -612,19 +631,13 @@ abstract class AController
             $sort = 'pd.' . $sort;
         } elseif (!$options && in_array($sort, ['sort_order', 'price'])) {
             $sort = 'p.' . $sort;
-        } elseif ($options['special']) {
-            if ($sort == 'sort_order') {
-                $sort = 'p.' . $sort;
-            } elseif (in_array($sort, ['price', 'p.price'])) {
-                $sort = 'ps.' . $sort;
-            }
         }
         return [
             'sort'     => $sort,
             'raw_sort' => $rawSort,
             'order'    => $order,
             'page'     => $page,
-            'limit'    => $limit
+            'limit'    => $limit,
         ];
     }
 }

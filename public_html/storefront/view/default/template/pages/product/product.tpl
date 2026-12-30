@@ -401,6 +401,86 @@ if ($error){ ?>
                     </div>
                 </div>
 <?php }
+if (!empty($product_media)) {
+    foreach ($product_media as $mediaType => $media) {
+        $mediaId = preg_replace('/[^a-z0-9_]/i', '', $mediaType);
+        $mediaTitle = $media['title'];
+        $mediaIcon = $media['icon'];
+        $mediaResources = (array)$media['resources'];
+        $resTitle = $res['title'] ?: ($res['name'] ?? $mediaTitle);
+        $resUrl = ($res['direct_url'] ?? '') ?: ($res['main_url'] ?? '');
+        $isExternal = ($res['origin'] ?? '') === 'external';
+    ?>
+                <div class="accordion-item">
+                    <h2 class="accordion-header" id="headingMedia<?php echo $mediaId; ?>">
+                        <button id="media_<?php echo $mediaId; ?>" class="accordion-button collapsed" type="button"
+                                data-bs-toggle="collapse" data-bs-target="#collapseMedia<?php echo $mediaId; ?>"
+                                aria-expanded="false" aria-controls="collapseMedia<?php echo $mediaId; ?>">
+                            <i class="<?php echo $mediaIcon; ?> me-2"></i>
+                            <?php echo $mediaTitle; ?> (<?php echo count($mediaResources); ?>)
+                        </button>
+                    </h2>
+                    <div id="collapseMedia<?php echo $mediaId; ?>" class="accordion-collapse collapse"
+                         aria-labelledby="headingMedia<?php echo $mediaId; ?>"
+                         data-bs-parent="#productDetailsAccordion">
+                        <div class="accordion-body">
+                            <ul class="list-group list-unstyled list-inline ">
+                                    <li class="list-group-item d-flex justify-content-between align-items-center col-12">
+                                        <?php if ($isExternal && !empty($res['main_html'])) { ?>
+                                            <div class="w-100">
+                                                <div class="product-media-embed mb-2"><?php echo $res['main_html']; ?></div>
+                                                <?php if ($resTitle) { ?>
+                                                    <div class="fs-5 fw-bolder"><?php echo $resTitle; ?></div>
+                                                <?php } ?>
+                                            </div>
+                                        <?php } elseif ($mediaType === 'audio' && $resUrl) { ?>
+                                            <div class="w-100">
+                                                <?php if ($resTitle) { ?>
+                                                    <div class="fs-5 fw-bolder mb-2"><?php echo $resTitle; ?></div>
+                                                <?php } ?>
+                                                <audio class="w-100" controls preload="none" src="<?php echo $resUrl; ?>">
+                                                    <a href="<?php echo $resUrl; ?>" target="_blank" rel="noopener">
+                                                        <?php echo $text_download_resource; ?>
+                                                    </a>
+                                                </audio>
+                                            </div>
+                                        <?php } elseif ($mediaType === 'video' && $resUrl) { ?>
+                                            <div class="w-100">
+                                                <?php if ($resTitle) { ?>
+                                                    <div class="fs-5 fw-bolder mb-2"><?php echo $resTitle; ?></div>
+                                                <?php } ?>
+                                                <video class="w-100" controls preload="metadata" src="<?php echo $resUrl; ?>">
+                                                    <a href="<?php echo $resUrl; ?>" target="_blank" rel="noopener">
+                                                        <?php echo $text_download_resource; ?>
+                                                    </a>
+                                                </video>
+                                            </div>
+                                        <?php } else { ?>
+                                            <div class="fs-5 fw-bolder"><?php echo $resTitle;
+                                                if (!empty($res['description'])
+                                                    && !preg_match('#^https?://#i', (string)$res['description'])
+                                                ) { ?>
+                                                    <div class="fs-6 fw-normal text-secondary mt-1"><?php echo $res['description']; ?></div>
+                                                <?php } ?>
+                                            </div>
+                                            <?php if ($resUrl) { ?>
+                                                <a class="ms-auto text-nowrap btn btn-outline-dark"
+                                                   href="<?php echo $resUrl; ?>"
+                                                   target="_blank"
+                                                   rel="noopener">
+                                                    <i class="fa-solid fa-<?php echo $mediaType === 'pdf' ? 'eye' : 'download'; ?>"></i>
+                                                    <?php echo $mediaType === 'pdf' ? $text_open_resource : $text_download_resource; ?>
+                                                </a>
+                                            <?php } ?>
+                                        <?php } ?>
+                                    </li>
+                                <?php } ?>
+                            </ul>
+                        </div>
+                    </div>
+                </div>
+<?php
+}
 if ($tags){ ?>
                 <div class="accordion-item">
                     <h2 class="accordion-header" id="headingTags">
@@ -552,7 +632,7 @@ if( $hookVarArray ){
                 items: [{
                     item_name: <?php js_echo($heading_title);?>,
                     item_id: <?php echo (int)$product_info['product_id']; ?>,
-                    price: $('#product_price_num') ? $('#product_price_num').val() :  0 ,
+                    price: $('#product_price_num').length>0 ? $('#product_price_num').val() :  0 ,
                     item_brand: <?php js_echo($manufacturer);?>,
                     quantity: <?php echo (int)$form['minimum']->value;?>
                 }]
@@ -583,19 +663,19 @@ if( $hookVarArray ){
         start_easyzoom();
         display_total_price();
 
-        $('#product_add_to_cart').click(function (e) {
+        $(document).on('click', '#product_add_to_cart', function (e) {
             e.preventDefault();
             ga_event_fire('add_to_cart');
             $('#product').submit();
         });
-        $('#review_submit').click(function () {
+        $(document).on('click', '#review_submit', function () {
             review();
         });
 
         //process clicks in review pagination
         $('#current_reviews').on('click', '.pagination a', function () {
 <?php // note: if direct_url property is set in the pagination show it but works with ajax-url (data-url attribute) ?>
-            reload_review($(this).attr('data-url')?.$(this).attr('href'));
+            reload_review($(this).attr('data-url') || $(this).attr('href'));
             $([document.documentElement, document.body]).animate(
                 {
                     scrollTop: $("#headingReview").offset().top
@@ -606,21 +686,16 @@ if( $hookVarArray ){
         });
 
         /* Process images for product options */
-        let $select = $('input[name^=\'option\'], select[name^=\'option\']');
-        $select.on('change',function () {
+        const optionSelector = 'input[name^=\'option\'], select[name^=\'option\']';
+        const $select = $(optionSelector);
+        $(document).on('change', optionSelector, function () {
             let valId = $(this).val();
             valId = this.type === 'checkbox' && $(this).attr('data-attribute-value-id') ? $(this).attr('data-attribute-value-id') : valId;
             load_option_images(valId, '<?php echo $product_id; ?>');
             display_total_price();
         });
 
-        $('input[name=quantity]').on(
-            'change keyup',
-            function () {
-                display_total_price();
-            }
-        );
-
+        $(document).on('change keyup', 'input[name=quantity]', display_total_price );
 
         $.ajax({
             url: '<?php echo $update_view_count_url; ?>',
@@ -716,7 +791,7 @@ if( $hookVarArray ){
                                 smallPicsHtml += '<a data-href="' + image.main_url + '" href="Javascript:void(0);" ' +
                                             'data-standard="' + tmb2_url + '">' +
                                             '<img class="border" style="width:' + image.thumb_width + 'px; height:' + image.thumb_height + 'px;" '+
-                                                ' src="' + tmb_url + '" alt="' + image.title + '" title="' + image.title + '" /></a>';
+                                                ' src="' + tmb_url + '" alt="' + escapeHtml(image.title) + '" title="' + escapeHtml(image.title) + '" /></a>';
                             }
                             smallPicsHtml += '</li>';
                         }
@@ -748,7 +823,7 @@ if( $hookVarArray ){
                         $('.total-price-holder').show()
                             .css('visibility', 'visible');
                         $('.total-price').html(data.total);
-                        if( $('product_price_num') ){
+                        if( $('#product_price_num').length > 0 ){
                             $('#product_price_num').val( data.raw_price_num);
                             $('#product_total_num').val( data.raw_total_num);
                         }
@@ -815,7 +890,7 @@ if( $hookVarArray ){
 
                         $('input[name=\'name\']').val('');
                         $('textarea[name=\'text\']').val('');
-                        $('input[name=\'rating\']:checked').attr('checked', '');
+                        $('input[name=\'rating\']:checked').prop('checked', false);
                     }
                     $('input[name=\'captcha\']').val('');
                     $('img[alt=captcha]').attr('src', $('img[alt=captcha]').attr('src') + '&' + Math.random());
@@ -825,7 +900,7 @@ if( $hookVarArray ){
 
         $(document).on('click','#wishlist_add', function(e) {
             e.preventDefault();
-            var dismiss = '<button type="button" class="close" data-dismiss="alert">&times;</button>';
+            var dismiss = '<button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>';
             $.ajax({
                 type: 'POST',
                 url: '<?php echo $product_wishlist_add_url; ?>',
@@ -839,17 +914,17 @@ if( $hookVarArray ){
                 },
                 error: function (jqXHR, exception) {
                     var text = jqXHR.statusText + ": " + jqXHR.responseText;
-                    $('.wishlist .alert').remove();
-                    $('.wishlist').after('<div class="alert alert-error alert-danger">' + dismiss + text + '</div>');
+                    $('.wishlist-alert').remove();
+                    $('.wishlist').after('<div class="wishlist-alert alert alert-danger alert-dismissible">' + text + dismiss + '</div>');
                     $('#wishlist_add').removeClass('d-none').addClass('d-block');
                 },
                 success: function (data) {
                     if (data.error) {
-                        $('.wishlist .alert').remove();
-                        $('.wishlist').after('<div class="alert alert-error alert-danger">' + dismiss + data.error + '</div>');
+                        $('.wishlist-alert').remove();
+                        $('.wishlist').after('<div class="wishlist-alert alert alert-danger alert-dismissible">' + data.error + dismiss + '</div>');
                         $('#wishlist_add').removeClass('d-none').addClass('d-block');
                     } else {
-                        $('.wishlist .alert').remove();
+                        $('.wishlist-alert').remove();
                         $('#wishlist_remove').removeClass('d-none').addClass('d-block');
                         ga_event_fire("add_to_wishlist");
                     }
@@ -859,7 +934,7 @@ if( $hookVarArray ){
 
         $(document).on('click','#wishlist_remove', function(e) {
             e.preventDefault();
-            var dismiss = '<button type="button" class="close" data-dismiss="alert">&times;</button>';
+            var dismiss = '<button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>';
             $.ajax({
                 type: 'POST',
                 url: '<?php echo $product_wishlist_remove_url; ?>',
@@ -873,17 +948,17 @@ if( $hookVarArray ){
                 },
                 error: function (jqXHR, exception) {
                     var text = jqXHR.statusText + ": " + jqXHR.responseText;
-                    $('.wishlist .alert').remove();
-                    $('.wishlist').after('<div class="alert alert-error alert-danger">' + dismiss + text + '</div>');
+                    $('.wishlist-alert').remove();
+                    $('.wishlist').after('<div class="wishlist-alert alert alert-danger alert-dismissible">' + text + dismiss + '</div>');
                     $('#wishlist_remove').removeClass('d-none').addClass('d-block');
                 },
                 success: function (data) {
                     if (data.error) {
-                        $('.wishlist .alert').remove();
-                        $('.wishlist').after('<div class="alert alert-error alert-danger">' + dismiss + data.error + '</div>');
+                        $('.wishlist-alert').remove();
+                        $('.wishlist').after('<div class="wishlist-alert alert alert-danger alert-dismissible">' + data.error + dismiss + '</div>');
                         $('#wishlist_remove').removeClass('d-none').addClass('d-block');
                     } else {
-                        $('.wishlist .alert').remove();
+                        $('.wishlist-alert').remove();
                         $('#wishlist_add').removeClass('d-none').addClass('d-block');
                     }
                 }
@@ -901,13 +976,13 @@ if( $hookVarArray ){
             let prodName = card.find('h1').text();
             gtag("event", evtName, {
                 currency: default_currency,
-                value: $('#product_total_num') ? $('#product_total_num').val() :  0 ,
+                value: $('#product_total_num').length >0 ? $('#product_total_num').val() :  0 ,
                 items: [
                     {
                         item_id: <?php echo (int)$product_info['product_id']; ?>,
                         item_name: prodName.trim(),
                         affiliation: storeName,
-                        price: $('#product_price_num') ? $('#product_price_num').val() :  0 ,
+                        price: $('#product_price_num').length > 0 ? $('#product_price_num').val() :  0 ,
                         quantity: $('#product_quantity').val()
                     }
                 ]

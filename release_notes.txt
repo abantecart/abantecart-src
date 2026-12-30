@@ -1,4 +1,231 @@
+# AbanteCart v1.4.5 — Release Notes
+
+> AbanteCart 1.4.5 is a maintenance and feature release. It raises the minimum PHP version to 8.3, adds SEO URL and redirect management, reworks product collections for multi-store, replaces the legacy FedEx SOAP extension with a REST/OAuth extension, moves Authorize.Net to AcceptUI.js, extends product CSV import and storefront media, hardens encryption key storage, currency auto-updates, and several security paths, and includes many admin, storefront, checkout, cache, and extension fixes.
+
+---
+
+## Highlights
+
+* **SEO URL and redirect management.** A new admin **SEO** menu provides dedicated URL alias management and a Redirects grid. Redirects support exact, prefix, regex, and query matching, 301/302/403/404/410 actions, optional host/IP and HTTP header filters, and hit tracking. SEO keywords are stored and matched in lowercase, and SEO alias lookup is cached.
+* **Collections rework.** Collections now support multi-store assignment, translatable page content, layout/design, SEO keywords, and a rebuilt admin form and listing. Storefront collection pages, listing blocks, and price-range behavior received a set of follow-up fixes.
+* **New FedEx extension.** The old `default_fedex` SOAP/Web Services extension is replaced by a new `fedex` extension that requests live rates from the FedEx REST API with OAuth. Old Key/Password/Meter credentials are not used; stores need FedEx Developer Portal API Key and Secret Key.
+* **Authorize.Net AcceptUI.js.** Authorize.Net checkout now uses AcceptUI.js so card data is collected through Authorize.Net’s hosted fields. Duplicate transaction/refId errors, order-total details, and related JS issues were also fixed.
+* **Product media import and display.** Product CSV import can map audio, video, PDF, and archive resources, and supplier code/name. Default and Novator product pages show matching media sections/tabs when those resources exist. Novator’s product carousel also supports video files.
+* **PHP 8.3 required.** The minimum PHP version is now 8.3.0. Composer and the installer enforce that requirement.
+* **Data encryption key storage.** Stores using Encryption Data Manager can load key pairs from environment variables as well as files (`ENCRYPTION_KEYS_STORAGE` = `auto`, `env`, or `file`). Encryption classes were renamed/split for current core naming, and several customer/order encryption lookups were fixed.
+* **Currency auto-update fallback.** When Alpha Vantage returns no rate, the currency auto-updater now falls back to the official ECB daily reference rates and converts them to the store base currency. Thanks to [@cahthuranag](https://github.com/cahthuranag) for reporting the Alpha Vantage limit problem in [#1888](https://github.com/abantecart/abantecart-src/issues/1888).
+
+---
+
+## Data Encryption
+
+These changes apply to stores that use the **Encryption Data Manager** extension.
+
+* **Environment key storage.** Key pairs can be supplied as `AC_ENC_KEY_<KEY_NAME>_PUB` / `_PRV` environment variables. Default storage is `auto` (environment first, then files). Existing file-based keys continue to work; switching storage does not require re-encrypting data.
+* **Core encryption library layout.** `encryption.php` was split into `AEncryption.php`, `ASSLEncryption.php`, and `ADataEncryption.php`. Behavior for encrypted customer, address, and order records is preserved; the class names and file layout match the rest of the current core.
+* **Encrypted customer lookup.** `getCustomerByEmail()`, customer `key_id` handling, and related customer-model paths now compare and load encrypted email/login values correctly.
+* **Extension install.** Encryption Data Manager installation was fixed (ACORN-2086), and the extension help documents file and environment key setup.
+
+---
+
+## New Features
+
+* **SEO URLs admin** for creating and editing URL aliases, with lowercase keyword handling and type-cast fixes.
+* **URL redirects** with match types, actions, priority, status, optional keep-query, host/IP, and HTTP-header filters.
+* **Google Tag Manager** store setting (`config_google_tag_manager_id`) wired into default and Novator head/page templates.
+* **Collections** multi-store mapping, translatable content, layout/design, and storefront/admin form rework.
+* **New FedEx REST extension** with sandbox/production test mode, residential/commercial quote type, additional charges, service selection, location, tax class, and an admin connection test.
+* **Authorize.Net AcceptUI.js** payment form for PCI-oriented card collection, plus Public Client Key setup in the extension help.
+* **Product CSV import** of audio, video, PDF, and archive resources, plus supplier code and supplier name mapping. Import wizard column matching uses aliases and a safer default delimiter.
+* **Storefront product media** sections/tabs for attached audio, video, PDF, and archive resources.
+* **Product edit page** rework: rearranged fields, a separate Shipping section, tax-inclusive price in an `AHtml` slot, date modified in the summary, and a Mentions section showing where the product is used.
+* **Supplier code** search on the product grid, supplier ID in global search, and supplier filters.
+* **Password preview** button on the admin login form.
+* **Error Log** download of current logs and rotated `*.gz` files, plus a nested file dropdown.
+* **File-option defaults** in Form Manager, a storefront message when an uploaded file exceeds the allowed size, and stricter rules for newly uploaded files.
+* **`guest_checkout` flag** stored on orders so guest vs registered checkout is recorded on the order row.
+* **Storefront performance notices** when system checks or debug mode are enabled.
+* **Default product list sort** renamed to **Best match**.
+* **Customer caching** for storefront/admin customer data, with related customer-list cache fixes.
+* **`ACart::getPaymentMethods()`** and a product-page response that can return available payment methods for the current cart, address, and shipping method.
+* **Shared extension settings.** An extension can contribute common top/bottom settings for every extension of a given type (for example, all payment extensions).
+
+## For Developers and Extensions
+
+* Core libraries were renamed to `A*` class files, including `AOrder`, `ASession`, `ACustomer`, `ADownload`, `ADocument`, `AData`, `ALanguageManager`, `AContentManager`, `AAttribute_Manager`, `AListing`, and `AListingManager`.
+* New `ASeoUrl` and `AUrlRedirect` classes, plus storefront redirect processing in SEO URL handling.
+* `ADocument::AddMeta()` was added.
+* `ACustomer::setTelephone()` was added.
+* `AHtml` gained a `slot` element type, used by the product edit form.
+* Admin input elements support `datalist`.
+* Extension `config.xml` can use a multiselect chosen field, with validation fixes.
+* Admin order model gained `getOrderData()`.
+* Product catalog models gained `saveSettings()` for service/settings data.
+* Product grid response controllers can include a `subsql_filter`.
+* Checkout order hooks now receive order data; order rebuild and checkout order model query counts were improved.
+* Storefront catalog models accept additional SQL filters from extension wrappers and avoid duplicate rows in multi-store mode.
+* `getSeoKeyword()` handles queries with or without `rt`.
+* `randomWord()` accepts a lowercase option.
+* `ALanguage` returns a clearer error message when a definition is missing.
+* Dispatcher error handling logs the remote IP.
+* Cache storage drivers are wrapped in try/catch; Redis lock/unlock and performance issues were fixed.
+* `move_uploaded_file()` is wrapped to tolerate short inode delays after upload.
+* Query hooks skip the `online_customers` table.
+* AI agent skills were added under `.agents/skills/`.
+
+## Improvements
+
+* **FedEx**
+  * Replaced `default_fedex` with the new `fedex` extension.
+  * Uses FedEx REST Rates and Transit Times with OAuth.
+  * Caches the access token and uses negotiated account rates when FedEx returns them.
+  * Rates ship-individually products as separate packages and honors free-shipping / fixed shipping-price products.
+
+* **Authorize.Net**
+  * Payment processing was refactored around AcceptUI.js.
+  * Transaction `refId` is unique to avoid duplicate-transaction errors.
+  * Order totals are sent with transaction details.
+  * Default and Novator payment templates and JS were updated.
+
+* **PayPal Commerce**
+  * SDK updated from `paypal/paypal-server-sdk` 2.2.0 to 2.3.0.
+  * Webhook handling validates the related order by `referenceId` / PayPal order id.
+  * Product-page checkout buttons honor **Block for ordering**.
+  * Incomplete-order and admin multi-store template issues were fixed.
+
+* **Admin and control panel**
+  * Product form shipping fields, price formatting, stock status, settings merge, and supplier/status filters were fixed.
+  * Order total extensions support multi-store (ACORN-2084 / #1884).
+  * Stores can be removed without the previous critical error (ACORN-2085).
+  * Content Manager, Attribute Manager, Resource Library iframe thumbnails, and content grid search were fixed.
+  * Home page chart data loading, header logo logic, and customer list caching were fixed.
+  * Settings tabs use the common tabs controller.
+  * Multiselect boxes can be reordered by drag (listing block custom products and similar fields).
+  * Quick-save with `reload_on_save` shows a preloader overlay.
+  * Design/Blocks grid sorting, status display, and type filter were improved (#1841, #1849, #1850).
+  * Banner Manager sort by banner id was fixed (#1851).
+  * Extension settings forms based on `html_template` were fixed.
+  * Currency auto-updater response handling was restructured.
+
+* **Storefront and checkout**
+  * Tax calculation for no-shipping checkout and shipping-tax order were fixed (ACORN-2092, ACORN-2088).
+  * Guest checkout tax invalidation was fixed (ACORN-1955).
+  * Checkout rejects disabled products still sitting in the cart.
+  * Ajax cart remove, listing sort by price/promotions, specials sort by rating, and listing-block cache keys were fixed.
+  * Canonical URL generation was fixed (ACORN-2052).
+  * Contact form loading, manufacturer block crash, and numeric special prices on search/collection/brand pages were fixed.
+  * Newly created customers can keep `store_id` from guest checkout data.
+  * Download availability now checks download status after purchase; account download templates were fixed (ACORN-2093).
+  * Fast Checkout JS and order integrity check JS were fixed.
+  * Order status notification emails catch send failures instead of aborting the request.
+  * Customer telephone changes during checkout were fixed.
+
+* **Themes**
+  * Novator empty Specials page redirects to home (ACORN-2068).
+  * Novator product cards have improved desktop/mobile spacing (ACORN-1990).
+  * Novator reCAPTCHA v3 display was fixed.
+  * Novator product carousel can show video files.
+  * Default and Novator product pages show imported media tabs.
+
+* **Other extensions**
+  * Stripe admin page crash and order-total bug were fixed.
+  * 2Checkout hook call and 2Checkout/LiqPay callback handling were fixed.
+  * Banner Manager cache issue was fixed (ACORN-2040).
+  * Form Manager phone-number ignore settings, reset button, and File field type were fixed (#1844, #1843, #1840).
+  * Flexy Forms missing field name was fixed (ACORN-1782).
+  * UPS, USPS, AvaTax, and PayPal Commerce received third-party dependency/SDK security upgrades.
+
+## Bug Fixes
+
+* Attribute Manager fixes (ACORN-2091).
+* Download status is checked when serving purchased files.
+* Storefront cache fix (ACORN-2089).
+* Order update notification event was fixed.
+* Product price preformatting and pre-calculation were fixed.
+* `pay.php` leftover debug output was removed.
+* URL redirect regex, source-parameter case, grid actions, and cache invalidation were fixed.
+* Content Manager fix (ACORN-2083).
+* SEO keyword type casting (ACORN-2074).
+* Contact form loading, specials rating sort, and listing-block cache keys were fixed.
+* Product settings save/merge issues were fixed.
+* Import wizard and import processor fixes.
+* Redis lock/unlock and cache `url_aliases` invalidation were fixed.
+* `pathinfo()` / `is_writable()` handling for symlink directories was fixed.
+* Fast Checkout JS and order integrity check JS were fixed.
+* Product grid empty-filter handling was fixed.
+* Resource upload error handling was fixed.
+* ALog permission-case handling was fixed.
+* Multi-store catalog queries no longer return duplicate rows.
+* Order rebuild was fixed.
+* Collection storefront/admin issues from ACORN-1996 and the collections rework were fixed.
+* ACustomer fix for #1853.
+* Design/content `store_id` array handling was fixed.
+* PayPal Commerce ACORN-2095 order-id lookup was fixed.
+* Account download templates were fixed (ACORN-2093).
+* Storefront customer and address models handle `ext_fields` correctly.
+* AOrder data loading was fixed.
+* Core route, typo, and variable-type bugfix batch.
+
+## Security / Hardening
+
+* Storefront registration and profile edit ignore privileged customer fields (`customer_group_id`, `approved`, `status`, `salt`, and related values). Thanks to [@p-w](https://github.com/p-w) for [#1887](https://github.com/abantecart/abantecart-src/pull/1887).
+* SQL restore now validates uploaded dumps with `ASqlDumpValidator` and rejects statements that can write files, run code, or leave the current database (ACORN-2028).
+* A SQL injection issue was fixed.
+* Newly uploaded files use stricter allow-rules.
+* Packaged `php.ini` disables dangerous process-execution functions.
+* Storefront and admin models received type-casting hardening from scan findings.
+* PayPal Commerce webhook processing validates the related order reference before updating order state.
+* Encryption key pairs can be kept in environment variables instead of files on disk.
+* Legacy API type casting was fixed.
+
+## Database / Migration
+
+* Adds `ac_url_redirects`.
+* Adds `ac_orders.guest_checkout`.
+* Adds `ac_customers` index on `date_added`.
+* Collections become multi-store: adds `ac_collections_to_stores`, moves store assignment off `ac_collections.store_id`, and expands collection description fields with translatable `content` and timestamps.
+* Widens selected `ac_email_templates` columns.
+* Sets `ac_field_group_to_form` collation to `utf8mb4_unicode_ci`.
+* Upgrade script adds the admin **SEO** menu with **URL Aliases** and **Redirects**.
+
+## Dependencies
+
+* Minimum PHP version is 8.3.0.
+* Core: `guzzlehttp/guzzle` 8.6.0 added.
+* Core mail: Symfony Mailer packages updated on the 7.4 line; `symfony/sendinblue-mailer` replaced by `symfony/brevo-mailer` 7.4.13.
+* PayPal Commerce: `paypal/paypal-server-sdk` 2.3.0.
+* FedEx: `shipstream/fedex-rest-sdk` ^1.6.
+* AvaTax: `avalara/avataxclient` 26.10.0.
+* UPS, USPS, AvaTax, and PayPal Commerce third-party packages were updated for published vulnerabilities.
+
+## Removed / Deprecated
+
+* Removed `extensions/default_fedex`; use the new `extensions/fedex` extension.
+* Removed `public_html/core/lib/encryption.php` and `session.php` after the split into `AEncryption.php`, `ASSLEncryption.php`, `ADataEncryption.php`, and `ASession.php`.
+* Removed admin collection/settings tab controllers and templates that the rebuilt collection and settings pages no longer use.
+
+## Upgrade Notes
+
+1. Back up files and database before upgrading.
+2. Confirm the server runs PHP 8.3.0 or newer.
+3. Run the upgrade script to apply schema changes, collection multi-store migration, redirects table, and the SEO admin menu.
+4. If your store used `default_fedex`, install and configure the new `fedex` extension after upgrade. Create FedEx REST API credentials in the FedEx Developer Portal; old SOAP Key, Password, and Meter Number are not used.
+5. If you use Authorize.Net, review the extension settings and confirm the Public Client Key is present. Checkout now uses AcceptUI.js.
+6. Review SEO URLs and add redirects for any retired paths. SEO keywords are stored in lowercase.
+7. If you use Encryption Data Manager, review key storage. File-based keys still work; environment storage is optional.
+8. If currency auto-update is enabled, the updater can fall back to ECB rates when Alpha Vantage returns no rate. ECB covers a limited currency set.
+9. Clear cache after upgrade.
+
+---
+
+Thanks to everyone who reported issues, contributed pull requests, tested fixes, and supported AbanteCart 1.4.5. Additional thanks to [@alesiooooooo](https://github.com/alesiooooooo) for admin and storefront pull requests, [@p-w](https://github.com/p-w) for the storefront account hardening fix, [@SashaMIT](https://github.com/SashaMIT) for proposing PayPal webhook signature verification, and [@cahthuranag](https://github.com/cahthuranag) for reporting the currency auto-updater issue.
+
+A special thank-you to **PhantomTee**, **kta1kri**, **hci0**, **Santosh Kumar Puppala** ([github.com/Santoshkumarpuppala](https://github.com/Santoshkumarpuppala)), and everyone else who privately reported security vulnerabilities. We appreciate the time and care you took to share your findings and help make AbanteCart more secure.
+
+Thanks also to **timlight10** from the community forum for suggesting PDF import in the product CSV import, supporting its development with a donation, and testing it.
+
 # AbanteCart v1.4.4 — Release Notes
+
 
 > AbanteCart 1.4.4 is a focused maintenance and feature release. It improves checkout reliability, updates PayPal Commerce and Stripe, replaces the legacy USPS extension with a new USPS API v3/OAuth extension, adds Google Places address autocomplete, new discount type, introduces persistent shopping data, hardens data-at-rest encryption flows for stores using the Encryption Data Manager extension, and includes many admin, storefront, database, and extension fixes.
 

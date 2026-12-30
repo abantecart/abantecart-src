@@ -1,28 +1,38 @@
-<?php /*
+<?php
+/*
  *   $Id$
  *
  *   AbanteCart, Ideal OpenSource Ecommerce Solution
  *   http://www.AbanteCart.com
  *
- *   Copyright © 2011-2025 Belavier Commerce LLC
+ *   Copyright © 2011-2026 Belavier Commerce LLC
  *
  *   This source file is subject to Open Software License (OSL 3.0)
- *   License details is bundled with this package in the file LICENSE.txt.
+ *   License details are bundled with this package in the file LICENSE.txt.
  *   It is also available at this URL:
  *   <http://www.opensource.org/licenses/OSL-3.0>
  *
  *  UPGRADE NOTE:
  *    Do not edit or add to this file if you wish to upgrade AbanteCart to newer
  *    versions in the future. If you wish to customize AbanteCart for your
- *    needs please refer to http://www.AbanteCart.com for more information.
+ *    needs, please refer to http://www.AbanteCart.com for more information.
  */
+/** @noinspection PhpMultipleClassDeclarationsInspection */
 if (!defined('DIR_CORE') || !IS_ADMIN) {
     header('Location: static_pages/');
 }
 
-
 class ModelCatalogManufacturer extends Model
 {
+    public function __construct($registry)
+    {
+        parent::__construct($registry);
+        $this->data['manufacturer_columns'] = [
+            'name'       => 'string',
+            'sort_order' => 'int',
+        ];
+    }
+
     /**
      * @param array $data
      *
@@ -34,12 +44,33 @@ class ModelCatalogManufacturer extends Model
         $language_id = (int)$this->language->getContentLanguageID();
         $seo_keys = [];
 
-        $this->db->query(
-            "INSERT INTO " . $this->db->table("manufacturers") . " 
-            SET 
-                name = '" . $this->db->escape($data['name']) . "', 
-                sort_order = '" . (int)$data['sort_order'] . "'"
-        );
+        $fields = [];
+        $values = [];
+
+        foreach ($this->data['manufacturer_columns'] as $column => $type) {
+            if (!isset($data[$column])) {
+                continue;
+            }
+
+            $fields[] = $column;
+
+            if ($type === 'int') {
+                $values[] = "'" . (int) $data[$column] . "'";
+            } else {
+                $values[] = "'" . $this->db->escape($data[$column]) . "'";
+            }
+        }
+
+        if (!empty($fields)) {
+            $assignments = array_map(function($field, $value) {
+                return $field . ' = ' . $value;
+            }, $fields, $values);
+
+            $this->db->query(
+                "INSERT INTO " . $this->db->table("manufacturers") . " 
+                SET " . implode(', ', $assignments)
+            );
+        }
 
         $manufacturer_id = $this->db->getLastId();
 
@@ -56,7 +87,7 @@ class ModelCatalogManufacturer extends Model
         if ($data['keyword'] && !is_array($data['keyword'])) {
             $seo_keys = [
                 $language_id => [
-                    'keyword' => SEOEncode($data['keyword'], 'manufacturer_id', $manufacturer_id),
+                    'keyword' => SEOEncode((string)$data['keyword'], 'manufacturer_id', $manufacturer_id),
                 ],
             ];
         } else {
@@ -71,13 +102,13 @@ class ModelCatalogManufacturer extends Model
                         continue;
                     }
                     $seo_keys[(int)$lang_id] = [
-                        'keyword' => SEOEncode($seo_key, 'manufacturer_id', $manufacturer_id),
+                        'keyword' => SEOEncode((string)$seo_key, 'manufacturer_id', $manufacturer_id),
                     ];
                 }
             } else {
                 $seo_keys = [
                     $language_id => [
-                        'keyword' => SEOEncode($data['name'], 'manufacturer_id', $manufacturer_id),
+                        'keyword' => SEOEncode((string)$data['name'], 'manufacturer_id', $manufacturer_id),
                     ],
                 ];
             }
@@ -103,7 +134,7 @@ class ModelCatalogManufacturer extends Model
             );
         }
 
-        $this->cache->remove(['manufacturer', 'collection', 'storefront_menu']);
+        $this->cache->remove(['manufacturer', 'collection', 'storefront_menu', 'url_aliases']);
 
         return $manufacturer_id;
     }
@@ -116,17 +147,23 @@ class ModelCatalogManufacturer extends Model
      */
     public function editManufacturer($manufacturer_id, $data)
     {
-        $fields = ['name', 'sort_order'];
         $update = [];
-        foreach ($fields as $f) {
-            if (isset($data[$f])) {
-                $update[] = $f . " = '" . $this->db->escape($data[$f]) . "'";
+        foreach ($this->data['manufacturer_columns'] as $column => $type) {
+            if (!isset($data[$column])) {
+                continue;
+            }
+
+            if ($type === 'int') {
+                $update[] = $column . " = '" . (int) $data[$column] . "'";
+            } else {
+                $update[] = $column . " = '" . $this->db->escape($data[$column]) . "'";
             }
         }
+
         if (!empty($update)) {
             $this->db->query(
                 "UPDATE " . $this->db->table("manufacturers") . " 
-                SET " . implode(',', $update) . " 
+                SET " . implode(', ', $update) . " 
                 WHERE manufacturer_id = '" . (int)$manufacturer_id . "'"
             );
         }
@@ -146,7 +183,7 @@ class ModelCatalogManufacturer extends Model
         }
 
         if (isset($data['keyword'])) {
-            $data['keyword'] = SEOEncode($data['keyword'], 'manufacturer_id', $manufacturer_id);
+            $data['keyword'] = SEOEncode((string)$data['keyword'], 'manufacturer_id', $manufacturer_id);
             $languageId = (int)$this->language->getContentLanguageID();
             if ($data['keyword']) {
                 //NOTE: Even though we only support 1 language for manufacture,
@@ -172,7 +209,7 @@ class ModelCatalogManufacturer extends Model
             }
         }
 
-        $this->cache->remove(['manufacturer', 'product', 'category', 'collection', 'storefront_menu']);
+        $this->cache->remove(['manufacturer', 'product', 'category', 'collection', 'storefront_menu', 'url_aliases']);
     }
 
     /**
@@ -208,12 +245,12 @@ class ModelCatalogManufacturer extends Model
         );
         foreach ($resources as $r) {
             $rm->unmapResource('manufacturers', $manufacturer_id, $r['resource_id']);
-            //if resource became orphan - delete it
+            //if resource became orphan, delete it
             if (!$rm->isMapped($r['resource_id'])) {
                 $rm->deleteResource($r['resource_id']);
             }
         }
-        $this->cache->remove(['manufacturer', 'product', 'category', 'collection', 'storefront_menu']);
+        $this->cache->remove(['manufacturer', 'product', 'category', 'collection', 'storefront_menu', 'url_aliases']);
     }
 
     /**
@@ -225,10 +262,11 @@ class ModelCatalogManufacturer extends Model
     public function getManufacturer($manufacturer_id)
     {
         $query = $this->db->query(
-            "SELECT DISTINCT *, ( SELECT keyword
-                                FROM " . $this->db->table("url_aliases") . " 
-                                WHERE query = 'manufacturer_id=" . (int)$manufacturer_id . "'
-                                    AND language_id='" . (int)$this->language->getContentLanguageID() . "') AS keyword
+            "SELECT DISTINCT *, 
+                ( SELECT keyword
+                FROM " . $this->db->table("url_aliases") . " 
+                WHERE query = 'manufacturer_id=" . (int)$manufacturer_id . "'
+                    AND language_id='" . (int)$this->language->getContentLanguageID() . "') AS keyword
             FROM " . $this->db->table("manufacturers") . " 
             WHERE manufacturer_id = '" . (int)$manufacturer_id . "'"
         );
@@ -245,11 +283,9 @@ class ModelCatalogManufacturer extends Model
     public function getManufacturers($data = [], $mode = 'default')
     {
         if ($data) {
-            if ($data['store_id']) {
-                $store_id = (int)$data['store_id'];
-            } else {
-                $store_id = (int)$this->config->get('current_store_id');
-            }
+            $storeIds = is_array($data['store_id'])
+                ? array_map('intval', $data['store_id'])
+                : [ (int)($data['store_id']??$this->config->get('current_store_id')) ];
 
             if ($mode == 'total_only') {
                 $total_sql = 'count(*) as total';
@@ -263,7 +299,8 @@ class ModelCatalogManufacturer extends Model
             $sql = "SELECT $total_sql 
                     FROM " . $this->db->table("manufacturers") . " m
                     INNER JOIN " . $this->db->table('manufacturers_to_stores') . " ms
-                        ON (m.manufacturer_id = ms.manufacturer_id AND ms.store_id = '" . $store_id . "')";
+                        ON (m.manufacturer_id = ms.manufacturer_id 
+                            AND ms.store_id IN (" . implode(', ',$storeIds) . "))";
 
             if (!empty($data['subsql_filter'])) {
                 $sql .= " WHERE " . $data['subsql_filter'];

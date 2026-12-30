@@ -32,21 +32,38 @@ class ModelToolBackup extends Model
     private $est_backup_size = 0;
 
     /**
+     * Restores database from sql-dump.
+     * Every statement of the dump is validated before execution of the first one.
+     * If dump contains any forbidden statement (file writing/reading, routines, global settings,
+     * other databases etc.) nothing will be executed.
+     *
      * @param string $sql
      *
+     * @return bool
      * @throws AException
      */
     public function restore($sql)
     {
+        $this->errors = [];
+        $validator = new ASqlDumpValidator($this->db->dbName());
+        $this->extensions->hk_ProcessData($this, __FUNCTION__, ['validator' => $validator]);
+        $statements = $validator->process($sql);
+        if ($statements === false) {
+            $this->errors = $validator->errors;
+            $user = $this->registry->get('user');
+            $msg = 'SQL restore was rejected (user ID: ' . ($user ? $user->getId() : 'unknown')
+                . ', IP: ' . $this->request->getRemoteIP() . "):\n" . implode("\n", $validator->errors);
+            $warning = new AWarning($msg);
+            $warning->toLog()->toDebug();
+            return false;
+        }
+
         $this->db->query("SET SQL_MODE = 'NO_AUTO_VALUE_ON_ZERO'"); // to prevent auto increment for 0 value of id
-        $qr = explode(";\n", $sql);
-        foreach ($qr as $sql) {
-            $sql = trim($sql);
-            if ($sql) {
-                $this->db->query($sql);
-            }
+        foreach ($statements as $statement) {
+            $this->db->query($statement);
         }
         $this->db->query("SET SQL_MODE = ''");
+        return true;
     }
 
     /**

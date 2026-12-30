@@ -2,6 +2,31 @@
 
 ## NOT RELEASED
 
+## 1.17.0
+
+### Added
+
+- AWS api-change: Amazon SES now supports per-message tracking overrides. You can use the new ConfigurationOverrides parameter in SendEmail and SendBulkEmail to enable or disable open and click tracking for individual messages without changing your account-level or configuration set settings.
+
+## 1.16.0
+
+### Added
+
+- AWS api-change: Added `getEmailIdentity`, `createEmailIdentity` and `putEmailIdentityDkimSigningAttributes` operations
+- AWS api-change: Added `AWS_SES_US_GOV_EAST_1` and `AWS_SES_US_GOV_WEST_1` origins
+
+## 1.15.0
+
+### Added
+
+- AWS api-change: This release introduces support for Tenant Suppression Lists
+
+## 1.14.2
+
+### Changed
+
+- AWS enhancement: Documentation updates.
+
 ## 1.14.1
 
 ### Changed

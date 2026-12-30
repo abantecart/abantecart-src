@@ -58,7 +58,7 @@ class ASupplier
             WHERE related_to='".$this->db->escape($this->code)."'"
         );
         $output = array_column($result->rows,'id', 'name');
-        $this->cache->put($cacheKey, $output);
+        $this->cache->push($cacheKey, $output);
         return $output;
     }
 

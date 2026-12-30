@@ -1,11 +1,11 @@
-<?php /** @noinspection PhpUnreachableStatementInspection */
+<?php 
 /*
  *   $Id$
  *
  *   AbanteCart, Ideal OpenSource Ecommerce Solution
  *   http://www.AbanteCart.com
  *
- *   Copyright © 2011-2025 Belavier Commerce LLC
+ *   Copyright © 2011-2026 Belavier Commerce LLC
  *
  *   This source file is subject to Open Software License (OSL 3.0)
  *   License details are bundled with this package in the file LICENSE.txt.
@@ -17,7 +17,7 @@
  *    versions in the future. If you wish to customize AbanteCart for your
  *    needs, please refer to http://www.AbanteCart.com for more information.
  */
-
+/** @noinspection PhpUnreachableStatementInspection */
 /** @noinspection PhpMultipleClassDeclarationsInspection */
 
 class ControllerResponsesProductProduct extends AController
@@ -467,8 +467,9 @@ class ControllerResponsesProductProduct extends AController
                     [
                         'type'  => 'input',
                         'name'  => 'settings[extensions]',
-                        'value' => $option_settings['extensions'],
+                        'value' => $option_settings['extensions'] ? : 'jpeg,jpg,avif,png,gif,webp',
                         'style' => 'no-save  medium-field',
+                        'required' => true,
                     ]
                 );
                 $this->data['fields']['advanced']['min_size'] = $this->html->buildElement(
@@ -2165,7 +2166,7 @@ class ControllerResponsesProductProduct extends AController
     {
         //init controller data
         $this->extensions->hk_InitData($this, __FUNCTION__);
-        $output = null;
+        $this->data['output'] = [];
         $price = $this->request->get['price'];
         $priceWithTax = $this->request->get['price_with_tax'];
         $taxClassId = (int)$this->request->get['tax_class_id'];
@@ -2173,15 +2174,25 @@ class ControllerResponsesProductProduct extends AController
             $cData = [];
             $tax = new ATax($this->registry, $cData);
             if (isset($price)) {
-                $output = $tax->calculate((float)$price, $taxClassId);
+                $this->data['output']['price'] = $this->currency->format_number((float)$price);
+                $this->data['output']['price_with_tax'] = $this->currency->format_number(
+                    $tax->calculate((float)$price, $taxClassId, true)
+                );      
             } elseif (isset($priceWithTax)) {
-                $output = $tax->calculate((float)$priceWithTax, $taxClassId, true, true);
+                $this->data['output']['price'] = $this->currency->format_number(
+                    $tax->calculate((float)$priceWithTax, $taxClassId, true, true)
+                );
+                $this->data['output']['price_with_tax'] = $this->currency->format_number($priceWithTax ?: $price);
             }
         }else{
-            $output = max($price,$priceWithTax);
+            $price = (float)$price;
+            $priceWithTax = (float)$priceWithTax;
+            $this->data['output']['price'] = $this->currency->format_number($price ?: $priceWithTax);
+            $this->data['output']['price_with_tax'] = $this->currency->format_number($priceWithTax ?: $price);
         }
         //update controller data
         $this->extensions->hk_UpdateData($this, __FUNCTION__);
-        $this->response->setOutput($output);
+        $this->response->addJSONHeader();
+        $this->response->setOutput( json_encode($this->data['output']) );
     }
 }

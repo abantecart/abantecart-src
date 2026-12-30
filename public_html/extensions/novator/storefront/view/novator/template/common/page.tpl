@@ -3,7 +3,17 @@
 echo $_COOKIE['data-bs-theme'] == 'dark' ? 'data-bs-theme="dark"' : '';?>>
 <head><?php	echo $head; ?></head>
 <body class="<?php echo str_replace("/", "-", $this->request->get['rt']) ?: 'index-home';?>">
-<?php echo $this->getHookVar('top_page'); ?>
+<?php
+if ($google_tag_manager) { ?>
+    <!-- Google Tag Manager (noscript) -->
+    <noscript>
+        <iframe src="https://www.googletagmanager.com/ns.html?id=<?php echo htmlspecialchars($google_tag_manager, ENT_QUOTES, 'UTF-8'); ?>"
+                height="0" width="0" style="display:none;visibility:hidden"></iframe>
+    </noscript>
+    <!-- End Google Tag Manager (noscript) -->
+    <?php
+}
+echo $this->getHookVar('top_page'); ?>
 <div id="preloader" >
 	<div id="preloader_status">
 		<div class="spinner-overlay my-auto">

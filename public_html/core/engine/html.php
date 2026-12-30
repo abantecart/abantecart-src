@@ -1,10 +1,11 @@
-<?php /*
+<?php
+/*
  *   $Id$
  *
  *   AbanteCart, Ideal OpenSource Ecommerce Solution
  *   http://www.AbanteCart.com
  *
- *   Copyright © 2011-2025 Belavier Commerce LLC
+ *   Copyright © 2011-2026 Belavier Commerce LLC
  *
  *   This source file is subject to Open Software License (OSL 3.0)
  *   License details are bundled with this package in the file LICENSE.txt.
@@ -54,6 +55,9 @@ if (!defined('DIR_CORE')) {
  * @method PaginationHtmlElement buildPagination(array $data)
  * @method ModalHtmlElement buildModal(array $data)
  * @method LabelHtmlElement buildLabel(array $data)
+ * @method SlotHtmlElement buildSlot(array $data)
+ * @method ColorHtmlElement buildColor(array $data)
+ * @method RangeHtmlElement buildRange(array $data)
  */
 class AHtml extends AController
 {
@@ -110,15 +114,16 @@ class AHtml extends AController
      *
      * @param string $rt
      * @param string $params
+     * @param array $options
      *
      * @return string
      * @throws AException
      */
-    private function buildURL($rt, $params = '')
+    private function buildURL($rt, $params = '', $options = [])
     {
         $subUrl = '';
         //#PR Add admin path if we are in admin
-        if (IS_ADMIN) {
+        if (IS_ADMIN && ($options['mode'] ?? '') != 'storefront') {
             $subUrl .= '&s=' . ADMIN_PATH;
         }
         //add template if present
@@ -126,10 +131,10 @@ class AHtml extends AController
             $subUrl .= '&sf=' . $this->request->get['sf'];
         }
 
-        //if in embed mode add response prefix
+        //if in embed mode, add response prefix
         if ($this->registry->get('config')->get('embed_mode')) {
             $subUrl .= '&embed_mode=1';
-            if (substr($rt, 0, 2) != 'r/') {
+            if (!str_starts_with($rt, 'r/')) {
                 $rt = 'r/' . $rt;
             }
         }
@@ -165,20 +170,21 @@ class AHtml extends AController
     }
 
     /**
-     * Get non-secure URL. Read note below.
+     * Get non-secure URL. Read the note below.
      *
      * @param string $rt
      * @param string $params
      * @param string $encode
+     * @param array $options
      *
      * @return string
      *
      * Note: Non-secure URL is base on store_url setting. If this setting is using https URL, all URLs will be secure
      * @throws AException
      */
-    public function getNonSecureURL($rt, $params = '', $encode = '')
+    public function getNonSecureURL($rt, $params = '', $encode = '', $options = [])
     {
-        return $this->getURL($rt, $params, $encode, true);
+        return $this->getURL($rt, $params, $encode, true, $options);
     }
 
     /**
@@ -188,11 +194,12 @@ class AHtml extends AController
      * @param string $params
      * @param string $encode
      * @param bool $nonsecure - force to be non-secure
+     * @param array $options
      *
      * @return string
      * @throws AException
      */
-    public function getURL($rt, $params = '', $encode = '', $nonsecure = false)
+    public function getURL($rt, $params = '', $encode = '', $nonsecure = false, $options = [])
     {
         $seo_prefix = $this->registry->get('config')->get('seo_prefix');
 
@@ -202,7 +209,7 @@ class AHtml extends AController
                 ? HTTPS_SERVER . $seo_prefix
                 : 'https://' . REAL_HOST . get_url_path($_SERVER['PHP_SELF']);
         } else {
-            //to prevent garbage session need to check constant HTTP_SERVER
+            //to prevent garbage session, need to check constant HTTP_SERVER
             $server = defined('HTTP_SERVER')
                 ? HTTP_SERVER . $seo_prefix
                 : 'http://' . REAL_HOST . get_url_path($_SERVER['PHP_SELF']);
@@ -222,7 +229,7 @@ class AHtml extends AController
         if ($this->registry->get('session')->data['session_mode'] == 'embed_token') {
             $params .= '&' . EMBED_TOKEN_NAME . '=' . session_id();
         }
-        return $server . INDEX_FILE . $this->url_encode($this->buildURL($rt, $params), $encode);
+        return $server . INDEX_FILE . $this->url_encode($this->buildURL($rt, $params, $options), $encode);
     }
 
     /**
@@ -235,7 +242,7 @@ class AHtml extends AController
      * @return string
      * @throws AException
      */
-    public function getSecureURL($rt, $params = '', $encode = '')
+    public function getSecureURL($rt, $params = '', $encode = '', $options = [])
     {
         $session = $this->registry->get('session');
         $config = $this->registry->get('config');
@@ -245,7 +252,7 @@ class AHtml extends AController
             $params .= '&session_id=' . session_id();
         }
 
-        $subUrl = $this->buildURL($rt, $params);
+        $subUrl = $this->buildURL($rt, $params, $options);
 
         if (IS_ADMIN === true || (defined('IS_API') && IS_API === true)) {
             //Add session token for admin and API
@@ -282,10 +289,14 @@ class AHtml extends AController
         if ($this->registry->get('config')->get('embed_mode')) {
             return $this->getURL($rt, $params);
         }
-        $this->loadModel('tool/seo_url');
         //#PR Generate SEO URL based on standard URL
         //NOTE: SEO URL is non-secure url
-        return $this->url_encode($this->model_tool_seo_url->rewrite($this->getNonSecureURL($rt, $params)), $encode);
+        return $this->url_encode(
+            (new ASeoUrl($this->registry))->rewrite(
+                $this->getNonSecureURL($rt, $params,options: ['mode' => 'storefront'])
+            ),
+            $encode
+        );
     }
 
     /**
@@ -305,8 +316,11 @@ class AHtml extends AController
             $params .= '&' . EMBED_TOKEN_NAME . '=' . session_id();
         }
         //#PR Generate SEO URL based on standard URL
-        $this->loadModel('tool/seo_url');
-        return $this->url_encode($this->model_tool_seo_url->rewrite($this->getSecureURL($rt, $params)), $encode);
+        return $this->url_encode(
+            (new ASeoUrl($this->registry))->rewrite(
+                $this->getSecureURL($rt, $params,options: ['mode' => 'storefront'])), 
+            $encode
+        );
     }
 
     /**
@@ -343,7 +357,7 @@ class AHtml extends AController
     }
 
     /**
-     * encode URL for & to be &amp
+     * encode URL for "&" to be "&amp"
      *
      * @param string $url
      * @param bool $encode
@@ -360,7 +374,7 @@ class AHtml extends AController
     }
 
     /**
-     * Current URL built based on get params with ability to exclude params
+     * Current URL built based on get params with the ability to exclude params
      *
      * @param $filter_params array - array of vars to filter
      *
@@ -402,7 +416,7 @@ class AHtml extends AController
     }
 
     /**
-     * Build URI from array provided
+     * Build URI from the array provided
      *
      * @param $params_arr    array - data array to process
      * @param $filter_params array - array of vars to filter
@@ -459,7 +473,7 @@ class AHtml extends AController
         if (!$keyword) {
             return '';
         }
-        $seo_key = SEOEncode($keyword);
+        $seo_key = SEOEncode((string)$keyword);
 
         $db = $this->registry->get('db');
         $sql = "SELECT *
@@ -518,7 +532,7 @@ class AHtml extends AController
          * @var ModelSettingStore $model
          */
         $model = $registry->get('model_setting_store');
-        //if loaded not default store - hide store switcher
+        //if non-default store loaded, hide store switcher
         $default_store_settings = $model->getStore(0);
         if ($this->registry->get('config')->get('config_url') != $default_store_settings['config_url']) {
             return '';
@@ -883,10 +897,10 @@ class HtmlElementFactory
 
     /**
      *  return array of HTML elements supported
-     *  array key - code of element
+     *  array key - code of an element
      *  [
      *   type - element type
-     *   method - method in html class to get element html
+     *   method - method in html class to get an element html
      *   class - element class
      *  ]
      *
@@ -1607,7 +1621,7 @@ class TextareaHtmlElement extends HtmlElement
  * @property string $required
  * @property string $style
  * @property string $placeholder
- * @property string $base_url - need for inserting pictures into html for emails
+ * @property string $base_url - need to insert pictures into HTML for emails
  * @property bool $preview - enable/disable visual mode of tinymce. default true
  * @property string $preview_url - custom preview url
  * @property string $js_onload - custom js-code will be run on doc ready
@@ -1769,6 +1783,7 @@ class SelectboxHtmlElement extends HtmlElement
  * @property string $style
  * @property string $placeholder
  * @property array $options
+ * @property bool $sortable - sign of sorting options, dragging allowed
  * @property array $disabled_options
  * @property string $filter_params - some additional parameters
  * @property string $ajax_url
@@ -1794,6 +1809,7 @@ class MultiSelectBoxHtmlElement extends HtmlElement
             'id'               => $this->element_id,
             'value'            => $this->value,
             'options'          => $this->options,
+            'sortable'         => (bool)$this->sortable,
             'disabled_options' => $this->disabled_options,
             'disabled'         => $this->disabled,
             'attr'             => $this->attr . ' multiple="multiple" ',
@@ -1835,6 +1851,7 @@ class MultiSelectBoxHtmlElement extends HtmlElement
  * @property string $required
  * @property string $style
  * @property string $label_text
+ * @property string $display_name
  * @property string $help_url
  */
 class CheckboxHtmlElement extends HtmlElement
@@ -1981,9 +1998,29 @@ class FileHtmlElement extends HtmlElement
                 'text_browse'  => $this->language->get('text_browse'),
                 'placeholder'  => $this->placeholder,
                 'help_url'     => $this->help_url,
+                'value'        => $this->value,
+                //in KB (1000 bytes), as fileinput js-plugin expects
+                'max_file_size' => $this->getMaxFileSize(),
+                'text_max_file_size_error' => $this->language->get('error_upload_max_file_size'),
             ]
         );
         return $this->view->fetch($this->template ?: 'form/file.tpl');
+    }
+
+    /**
+     * Max allowed file size in KB (1000 bytes) based on php directives
+     * and optional element property max_file_size (KB). 0 means no limit.
+     *
+     * @return float
+     */
+    protected function getMaxFileSize()
+    {
+        $php_limit = round(getMaxUploadSizeInBytes() / 1000, 2);
+        $custom = (float) ($this->data['max_file_size'] ?? 0);
+        if ($custom > 0 && ($php_limit <= 0 || $custom < $php_limit)) {
+            return $custom;
+        }
+        return $php_limit;
     }
 }
 
@@ -2225,7 +2262,7 @@ class PasswordsetHtmlElement extends HtmlElement
 /**
  * Class ResourceHtmlElement
  *
- * @property string $rl_type - image or audio or pdf etc
+ * @property string $rl_type - image or audio or PDF etc.
  * @property string $element_id
  * @property string $name
  * @property string $resource_path
@@ -3056,5 +3093,29 @@ class RangeHtmlElement extends HtmlElement
 
         $this->view->batchAssign($data);
         return $this->view->fetch($this->template ?: 'form/range.tpl');
+    }
+}
+
+/**
+ * @property string $name
+ * @property array $data
+
+ */
+class SlotHtmlElement extends HtmlElement
+{
+    public function getHtml()
+    {
+        $data = array_merge(
+            (array)$this->data,
+            [
+                'id'       => $this->element_id,
+                'name'     => $this->name                
+            ]
+        );
+        if(!$this->view->isTemplateExists($this->template)) {
+            throw new AException(0, __CLASS__.': Template not found: ' . $this->template);
+        }
+        $this->view->batchAssign($data);
+        return $this->view->fetch($this->template);
     }
 }
